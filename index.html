@@ -253,10 +253,16 @@
       color: #6ee7b7;
     }
 
-    #sound-btn {
+    .audio-controls {
       position: absolute;
       top: 22px;
       left: 360px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      z-index: 10;
+    }
+    .audio-pill-btn {
       background: rgba(6, 17, 13, 0.75);
       border: 1px solid rgba(52, 211, 153, 0.3);
       padding: 6px 12px;
@@ -267,8 +273,25 @@
       display: flex;
       align-items: center;
       gap: 6px;
-      z-index: 10;
       backdrop-filter: blur(10px);
+      transition: all 0.2s ease;
+    }
+    .audio-pill-btn:hover {
+      background: rgba(16, 185, 129, 0.2);
+      border-color: rgba(52, 211, 153, 0.65);
+    }
+    .audio-pill-btn.active {
+      background: rgba(16, 185, 129, 0.28);
+      border-color: #34d399;
+      box-shadow: 0 0 12px rgba(52, 211, 153, 0.25);
+    }
+    #shock-btn {
+      border-color: rgba(56, 189, 248, 0.4);
+      color: #bae6fd;
+    }
+    #shock-btn:hover {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: #38bdf8;
     }
   </style>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -278,13 +301,18 @@
 
   <div id="canvas-container"></div>
 
-  <button id="sound-btn">
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-      <path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-    </svg>
-    <span>環境微光聲態: 關</span>
-  </button>
+  <div class="audio-controls">
+    <button id="sound-btn" class="audio-pill-btn active">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+        <path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+      </svg>
+      <span>生物電訊聲態: 開 (點畫面任一處即出聲)</span>
+    </button>
+    <button id="shock-btn" class="audio-pill-btn" title="也可直接點擊畫面上的真菌觸發強電弧放電">
+      <span>⚡ 強電弧放電</span>
+    </button>
+  </div>
 
   <header class="hud">
     <h1>
@@ -1400,7 +1428,8 @@
       sporeCount: 1200,
       vortexSpeed: 1.2,
       pulseSpeed: 1.8,
-      audioActive: false,
+      audioActive: true,
+      shockFlash: 0.0,
       envGlow: 1.0,
       wispCount: 80,
       showGodRays: true,
@@ -1637,42 +1666,374 @@
       }, 16);
     }
 
-    // --- SYNTHETIC AMBIENT SOUND (Web Audio API) ---
+    // --- BIO-ELECTRIC SOUND ENGINE (Web Audio API) ---
     let audioCtx = null;
+    let masterComp = null;
+    let masterGain = null;
     let droneOsc = null;
-    const soundBtn = document.getElementById('sound-btn');
+    let droneHarmOsc = null;
+    let emCarrierOsc = null;
+    let emModOsc = null;
+    let emModGain = null;
+    let emFilter = null;
+    let emSignalGain = null;
+    let coronaGain = null;
+    let coronaFilter = null;
+    let electricDistortionCurve = null;
+    let crackleBuffer = null;
+    let userMuted = false;
 
-    soundBtn.addEventListener('click', () => {
+    let pointerNormX = 0.5;
+    let pointerNormY = 0.5;
+    let lastSignalBurstTime = 0;
+    let lastAutoDischargeTime = 0;
+    let nextAutoDischargeGap = 2.2;
+    let lastPointerBurstAt = 0;
+
+    const soundBtn = document.getElementById('sound-btn');
+    const soundLabel = soundBtn.querySelector('span');
+    const shockBtn = document.getElementById('shock-btn');
+
+    function makeDistortionCurve(amount = 65) {
+      const nSamples = 2048;
+      const curve = new Float32Array(nSamples);
+      const deg = Math.PI / 180;
+      for (let i = 0; i < nSamples; i++) {
+        const x = (i * 2) / nSamples - 1;
+        curve[i] = ((3 + amount) * x * 20 * deg) / (Math.PI + amount * Math.abs(x));
+      }
+      return curve;
+    }
+
+    function createCrackleBuffer(ctx) {
+      const duration = 0.45;
+      const length = Math.floor(ctx.sampleRate * duration);
+      const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      let envelope = 0;
+      for (let i = 0; i < length; i++) {
+        // Sparse electrical spark impulses + decaying hiss
+        if (Math.random() < 0.035) {
+          envelope = 0.6 + Math.random() * 0.4;
+        } else {
+          envelope *= 0.965;
+        }
+        const white = Math.random() * 2 - 1;
+        data[i] = white * (0.12 + 0.88 * envelope);
+      }
+      return buffer;
+    }
+
+    function updateSoundButtonUI(isOn, waitingGesture = false) {
+      state.audioActive = isOn;
+      soundBtn.classList.toggle('active', isOn);
+      if (!isOn) {
+        soundLabel.textContent = '生物電訊聲態: 關';
+      } else if (waitingGesture) {
+        soundLabel.textContent = '生物電訊聲態: 開 (點畫面任一處即出聲)';
+      } else {
+        soundLabel.textContent = '生物電訊聲態: 開 (電磁訊號 × 電弧放電)';
+      }
+    }
+
+    async function ensureAudioReady(fromGesture = false) {
       if (!audioCtx) {
-        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        
+        try {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        } catch (err) {
+          return false;
+        }
+        const now = audioCtx.currentTime;
+
+        masterComp = audioCtx.createDynamicsCompressor();
+        masterComp.threshold.setValueAtTime(-14, now);
+        masterComp.ratio.setValueAtTime(6, now);
+
+        masterGain = audioCtx.createGain();
+        masterGain.gain.setValueAtTime(0.95, now);
+        masterGain.connect(masterComp);
+        masterComp.connect(audioCtx.destination);
+
+        electricDistortionCurve = makeDistortionCurve(85);
+        crackleBuffer = createCrackleBuffer(audioCtx);
+
+        // 1. Cytoplasm Resonance (55Hz + 110Hz harmonic so laptop speakers hear it clearly)
         droneOsc = audioCtx.createOscillator();
-        const gainNode = audioCtx.createGain();
-        const filter = audioCtx.createBiquadFilter();
+        droneHarmOsc = audioCtx.createOscillator();
+        const droneFilter = audioCtx.createBiquadFilter();
+        const droneGain = audioCtx.createGain();
+        const droneHarmGain = audioCtx.createGain();
 
         droneOsc.type = 'sine';
-        droneOsc.frequency.setValueAtTime(55, audioCtx.currentTime);
-        filter.type = 'lowpass';
-        filter.frequency.setValueAtTime(180, audioCtx.currentTime);
+        droneOsc.frequency.setValueAtTime(55, now);
+        droneHarmOsc.type = 'triangle';
+        droneHarmOsc.frequency.setValueAtTime(110, now);
 
-        gainNode.gain.setValueAtTime(0.08, audioCtx.currentTime);
+        droneFilter.type = 'lowpass';
+        droneFilter.frequency.setValueAtTime(260, now);
+        droneGain.gain.setValueAtTime(0.14, now);
+        droneHarmGain.gain.setValueAtTime(0.05, now);
 
-        droneOsc.connect(filter);
-        filter.connect(gainNode);
-        gainNode.connect(audioCtx.destination);
+        droneOsc.connect(droneFilter);
+        droneHarmOsc.connect(droneHarmGain);
+        droneHarmGain.connect(droneFilter);
+        droneFilter.connect(droneGain);
+        droneGain.connect(masterGain);
+
         droneOsc.start();
-        state.audioActive = true;
-        soundBtn.innerHTML = `<span>環境微光聲態: 開啟 (55Hz 胞質頻率)</span>`;
-      } else {
-        if (audioCtx.state === 'running') {
-          audioCtx.suspend();
-          state.audioActive = false;
-          soundBtn.innerHTML = `<span>環境微光聲態: 關</span>`;
-        } else {
-          audioCtx.resume();
-          state.audioActive = true;
-          soundBtn.innerHTML = `<span>環境微光聲態: 開啟 (55Hz 胞質頻率)</span>`;
+        droneHarmOsc.start();
+
+        // 2. Electromagnetic Wave Propagation Carrier (FM modulated RF sweep)
+        emCarrierOsc = audioCtx.createOscillator();
+        emModOsc = audioCtx.createOscillator();
+        emModGain = audioCtx.createGain();
+        emFilter = audioCtx.createBiquadFilter();
+        emSignalGain = audioCtx.createGain();
+
+        emCarrierOsc.type = 'sine';
+        emCarrierOsc.frequency.setValueAtTime(420, now);
+
+        emModOsc.type = 'triangle';
+        emModOsc.frequency.setValueAtTime(18, now);
+        emModGain.gain.setValueAtTime(160, now);
+
+        emFilter.type = 'bandpass';
+        emFilter.frequency.setValueAtTime(680, now);
+        emFilter.Q.setValueAtTime(3.2, now);
+
+        emSignalGain.gain.setValueAtTime(0.09, now);
+
+        emModOsc.connect(emModGain);
+        emModGain.connect(emCarrierOsc.frequency);
+        emCarrierOsc.connect(emFilter);
+        emFilter.connect(emSignalGain);
+        emSignalGain.connect(masterGain);
+
+        emModOsc.start();
+        emCarrierOsc.start();
+
+        // 3. Continuous St. Elmo Corona Static Bed (微弱持續靜電電暈嘶啪聲)
+        const coronaSrc = audioCtx.createBufferSource();
+        coronaSrc.buffer = crackleBuffer;
+        coronaSrc.loop = true;
+
+        coronaFilter = audioCtx.createBiquadFilter();
+        coronaFilter.type = 'bandpass';
+        coronaFilter.frequency.setValueAtTime(2500, now);
+        coronaFilter.Q.setValueAtTime(1.6, now);
+
+        const coronaShaper = audioCtx.createWaveShaper();
+        coronaShaper.curve = electricDistortionCurve;
+
+        coronaGain = audioCtx.createGain();
+        coronaGain.gain.setValueAtTime(0.035, now);
+
+        coronaSrc.connect(coronaFilter);
+        coronaFilter.connect(coronaShaper);
+        coronaShaper.connect(coronaGain);
+        coronaGain.connect(masterGain);
+        coronaSrc.start();
+      }
+
+      if (audioCtx.state === 'suspended' && fromGesture) {
+        try {
+          await audioCtx.resume();
+        } catch (err) {
+          // Ignore if browser still requires another gesture
         }
+      }
+
+      const waiting = audioCtx.state !== 'running';
+      if (fromGesture) userMuted = false;
+      updateSoundButtonUI(!userMuted, waiting && !userMuted);
+      return !waiting;
+    }
+
+    // Play short radio/telemetry electromagnetic propagation signal burst
+    function playEmSignalPulse(intensity = 1.0) {
+      if (!audioCtx || !state.audioActive || audioCtx.state !== 'running') return;
+      const now = audioCtx.currentTime;
+      const pulseCount = Math.random() < 0.45 ? 3 : 2;
+      const baseFreq = 780 + pointerNormX * 720 + (state.progress / 100) * 320;
+
+      const pulseFilter = audioCtx.createBiquadFilter();
+      pulseFilter.type = 'bandpass';
+      pulseFilter.frequency.setValueAtTime(baseFreq * 1.15, now);
+      pulseFilter.Q.setValueAtTime(2.8, now);
+      pulseFilter.connect(masterGain);
+
+      for (let i = 0; i < pulseCount; i++) {
+        const start = now + i * 0.058;
+        const dur = 0.048;
+
+        const osc = audioCtx.createOscillator();
+        const mod = audioCtx.createOscillator();
+        const modDepth = audioCtx.createGain();
+        const env = audioCtx.createGain();
+
+        osc.type = 'sine';
+        const fStart = baseFreq * (1 + i * 0.16);
+        osc.frequency.setValueAtTime(fStart, start);
+        osc.frequency.exponentialRampToValueAtTime(fStart * 1.32, start + dur);
+
+        mod.type = 'square';
+        mod.frequency.setValueAtTime(38 + state.pulseSpeed * 12, start);
+        modDepth.gain.setValueAtTime(140, start);
+
+        const peakGain = Math.min(0.24, 0.15 * intensity);
+        env.gain.setValueAtTime(0.0001, start);
+        env.gain.linearRampToValueAtTime(peakGain, start + 0.004);
+        env.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+
+        mod.connect(modDepth);
+        modDepth.connect(osc.frequency);
+        osc.connect(env);
+        env.connect(pulseFilter);
+
+        mod.start(start);
+        osc.start(start);
+        mod.stop(start + dur + 0.01);
+        osc.stop(start + dur + 0.01);
+      }
+    }
+
+    // Play electric shock / St. Elmo arc discharge sound + visual flash
+    function triggerElectricShock(intensity = 1.0) {
+      const clamped = Math.max(0.25, Math.min(1.2, intensity));
+      state.shockFlash = Math.max(state.shockFlash, Math.min(1.0, 0.6 * clamped + 0.35));
+      if (!audioCtx || !state.audioActive || audioCtx.state !== 'running') return;
+
+      const now = audioCtx.currentTime;
+
+      // A. High-voltage arc crackle noise through distorted bandpass
+      const crackleSrc = audioCtx.createBufferSource();
+      crackleSrc.buffer = crackleBuffer;
+
+      const arcFilter = audioCtx.createBiquadFilter();
+      arcFilter.type = 'bandpass';
+      arcFilter.frequency.setValueAtTime(3200, now);
+      arcFilter.frequency.exponentialRampToValueAtTime(700, now + 0.38);
+      arcFilter.Q.setValueAtTime(1.8, now);
+
+      const shaper = audioCtx.createWaveShaper();
+      shaper.curve = electricDistortionCurve;
+      shaper.oversample = '2x';
+
+      const crackleGain = audioCtx.createGain();
+      crackleGain.gain.setValueAtTime(0.001, now);
+      crackleGain.gain.linearRampToValueAtTime(0.55 * clamped, now + 0.003);
+      crackleGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.44);
+
+      crackleSrc.connect(arcFilter);
+      arcFilter.connect(shaper);
+      shaper.connect(crackleGain);
+      crackleGain.connect(masterGain);
+      crackleSrc.start(now);
+
+      // B. 60Hz/150Hz AC electric buzz punch ("電到麻一下"感)
+      const buzzOsc = audioCtx.createOscillator();
+      const subBuzzOsc = audioCtx.createOscillator();
+      const buzzShaper = audioCtx.createWaveShaper();
+      const buzzGain = audioCtx.createGain();
+
+      buzzShaper.curve = electricDistortionCurve;
+      buzzShaper.oversample = '2x';
+
+      buzzOsc.type = 'sawtooth';
+      buzzOsc.frequency.setValueAtTime(165, now);
+      buzzOsc.frequency.exponentialRampToValueAtTime(58, now + 0.21);
+
+      subBuzzOsc.type = 'square';
+      subBuzzOsc.frequency.setValueAtTime(60, now);
+
+      buzzGain.gain.setValueAtTime(0.001, now);
+      buzzGain.gain.linearRampToValueAtTime(0.26 * clamped, now + 0.004);
+      buzzGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+
+      buzzOsc.connect(buzzShaper);
+      subBuzzOsc.connect(buzzShaper);
+      buzzShaper.connect(buzzGain);
+      buzzGain.connect(masterGain);
+
+      buzzOsc.start(now);
+      subBuzzOsc.start(now);
+      buzzOsc.stop(now + 0.25);
+      subBuzzOsc.stop(now + 0.25);
+
+      // C. Initial spark snap transient
+      const snapOsc = audioCtx.createOscillator();
+      const snapGain = audioCtx.createGain();
+      snapOsc.type = 'triangle';
+      snapOsc.frequency.setValueAtTime(2100, now);
+      snapOsc.frequency.exponentialRampToValueAtTime(220, now + 0.05);
+
+      snapGain.gain.setValueAtTime(0.30 * clamped, now);
+      snapGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
+
+      snapOsc.connect(snapGain);
+      snapGain.connect(masterGain);
+      snapOsc.start(now);
+      snapOsc.stop(now + 0.06);
+    }
+
+    // Default ON: prepare AudioContext immediately and auto-unlock on first user gesture anywhere
+    ensureAudioReady(false);
+    async function unlockAudioOnFirstGesture(e) {
+      if (userMuted) return;
+      if (e && e.target && e.target.closest && e.target.closest('#sound-btn')) return;
+      const running = await ensureAudioReady(true);
+      if (running) {
+        playEmSignalPulse(1.0);
+        window.removeEventListener('pointerdown', unlockAudioOnFirstGesture, true);
+        window.removeEventListener('touchstart', unlockAudioOnFirstGesture, true);
+        window.removeEventListener('keydown', unlockAudioOnFirstGesture, true);
+      }
+    }
+    window.addEventListener('pointerdown', unlockAudioOnFirstGesture, true);
+    window.addEventListener('touchstart', unlockAudioOnFirstGesture, true);
+    window.addEventListener('keydown', unlockAudioOnFirstGesture, true);
+
+    soundBtn.addEventListener('click', async () => {
+      if (!audioCtx || !state.audioActive || audioCtx.state !== 'running') {
+        userMuted = false;
+        await ensureAudioReady(true);
+        playEmSignalPulse(1.2);
+      } else {
+        await audioCtx.suspend();
+        userMuted = true;
+        updateSoundButtonUI(false);
+      }
+    });
+
+    shockBtn.addEventListener('click', async () => {
+      userMuted = false;
+      await ensureAudioReady(true);
+      triggerElectricShock(1.0);
+    });
+
+    // Track pointer position for EM field sweep & short click for electric shock
+    let pointerDownX = 0;
+    let pointerDownY = 0;
+    container.addEventListener('pointerdown', (e) => {
+      pointerDownX = e.clientX;
+      pointerDownY = e.clientY;
+    });
+    container.addEventListener('pointerup', async (e) => {
+      const moved = Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY);
+      if (moved < 6) {
+        if (!userMuted && (!audioCtx || audioCtx.state !== 'running')) {
+          await ensureAudioReady(true);
+        }
+        triggerElectricShock(1.0);
+      }
+    });
+    window.addEventListener('pointermove', (e) => {
+      pointerNormX = Math.max(0, Math.min(1, e.clientX / window.innerWidth));
+      pointerNormY = Math.max(0, Math.min(1, e.clientY / window.innerHeight));
+      const perfNow = performance.now();
+      if (state.audioActive && perfNow - lastPointerBurstAt > 240) {
+        lastPointerBurstAt = perfNow;
+        playEmSignalPulse(0.75);
       }
     });
 
@@ -1685,6 +2046,10 @@
 
       const delta = clock.getDelta();
       const time = clock.getElapsedTime();
+
+      if (state.shockFlash > 0) {
+        state.shockFlash = Math.max(0, state.shockFlash - delta * 2.4);
+      }
 
       // 1. Advance Growth Time-Lapse
       if (state.isPlaying) {
@@ -1710,16 +2075,74 @@
 
       const normGrowth = state.progress / 100.0;
 
-      // 2. Update Dynamic Mushrooms
+      // 2. Update Dynamic Mushrooms & shock bioluminescence flash
+      const shockBoost = state.shockFlash * 2.2;
       mushrooms.forEach(m => {
         m.update(normGrowth, state);
+        m.capMat.emissiveIntensity = activePreset.capEmissiveIntensity + shockBoost;
+        m.stipeMat.emissiveIntensity = activePreset.stipeEmissiveIntensity + shockBoost * 0.7;
       });
+      clusterGlowLight.intensity = 3.8 + state.shockFlash * 5.2;
 
       // 3. Ground Mycelium Biological Pulse
       myceliumLines.forEach(item => {
         const pulse = 0.5 + 0.5 * Math.sin(time * state.pulseSpeed * 2.0 + item.offset);
-        item.mat.emissiveIntensity = item.baseEmissive * (0.4 + 1.2 * pulse);
+        item.mat.emissiveIntensity = item.baseEmissive * (0.4 + 1.2 * pulse) + shockBoost * 0.8;
       });
+
+      // 3b. Real-time Bio-Electric Sound Modulation
+      if (state.audioActive && audioCtx && audioCtx.state === 'running') {
+        const now = audioCtx.currentTime;
+        const bioPulse = 0.5 + 0.5 * Math.sin(time * state.pulseSpeed * 2.0);
+
+        const droneBaseFreq = 52 + normGrowth * 18 + state.pulseSpeed * 2.0;
+        droneOsc.frequency.setTargetAtTime(droneBaseFreq, now, 0.08);
+        droneHarmOsc.frequency.setTargetAtTime(droneBaseFreq * 2, now, 0.08);
+        emCarrierOsc.frequency.setTargetAtTime(
+          320 + pointerNormX * 420 + normGrowth * 180 + state.shockFlash * 280,
+          now,
+          0.05
+        );
+        emModOsc.frequency.setTargetAtTime(
+          10 + state.pulseSpeed * 8 + (1 - pointerNormY) * 16,
+          now,
+          0.06
+        );
+        emFilter.frequency.setTargetAtTime(
+          480 + pointerNormX * 900 + bioPulse * 360 + state.shockFlash * 1200,
+          now,
+          0.05
+        );
+        emSignalGain.gain.setTargetAtTime(
+          0.055 + bioPulse * 0.055 + normGrowth * 0.035,
+          now,
+          0.06
+        );
+        coronaFilter.frequency.setTargetAtTime(
+          1800 + bioPulse * 1400 + pointerNormX * 600,
+          now,
+          0.08
+        );
+        coronaGain.gain.setTargetAtTime(
+          0.025 + bioPulse * 0.03 + normGrowth * 0.02,
+          now,
+          0.08
+        );
+
+        const burstInterval = Math.max(0.45, 1.5 - state.pulseSpeed * 0.25);
+        if (time - lastSignalBurstTime > burstInterval) {
+          lastSignalBurstTime = time;
+          playEmSignalPulse(0.65 + normGrowth * 0.5);
+        }
+
+        // Autonomous bio-electric arc discharges woven into the creature's own sound
+        if (time - lastAutoDischargeTime > nextAutoDischargeGap) {
+          lastAutoDischargeTime = time;
+          const speedScale = Math.max(0.55, 1.3 - state.pulseSpeed * 0.15);
+          nextAutoDischargeGap = (1.6 + Math.random() * 2.2) * speedScale;
+          triggerElectricShock(0.45 + normGrowth * 0.35);
+        }
+      }
 
       // 4. Spore Dynamics (Swirling & Micro-thermal dispersion)
       const positions = sporeGeo.attributes.position.array;
