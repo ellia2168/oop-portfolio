@@ -1240,18 +1240,18 @@
       sporeGeo.attributes.position.needsUpdate = true;
     }
 
-    window.addEventListener('click', async (e) => {
+    window.addEventListener('click', (e) => {
       if (e.target.closest('.hud') || e.target.closest('#sound-btn')) return;
-      if (typeof ensureAudioReady === 'function' && !userMuted && (!audioCtx || audioCtx.state !== 'running')) {
-        await ensureAudioReady(true);
+      if (typeof initAudioSync === 'function' && !userMuted) {
+        initAudioSync(true);
       }
       triggerDischarge();
     });
 
-    btnTriggerBurst.addEventListener('click', async () => {
-      if (typeof ensureAudioReady === 'function') {
+    btnTriggerBurst.addEventListener('click', () => {
+      if (typeof initAudioSync === 'function') {
         userMuted = false;
-        await ensureAudioReady(true);
+        initAudioSync(true);
       }
       triggerDischarge();
     });
@@ -1444,25 +1444,31 @@
       return buffer;
     }
 
-    function updateSoundButtonUI(isOn, waitingGesture = false) {
-      state.audioActive = isOn;
-      soundBtn.classList.toggle('active', isOn);
-      if (!isOn) {
+    function syncAudioUI() {
+      if (userMuted) {
+        state.audioActive = false;
+        soundBtn.classList.remove('active');
         soundLabel.textContent = '生物電訊聲態: 關';
-      } else if (waitingGesture) {
-        soundLabel.textContent = '生物電訊聲態: 開 (點畫面任一處即出聲)';
-      } else {
-        soundLabel.textContent = '生物電訊聲態: 開 (電磁訊號 × 聖艾爾摩放電)';
+        return;
       }
+      state.audioActive = true;
+      soundBtn.classList.add('active');
+      const isRunning = audioCtx && audioCtx.state === 'running';
+      soundLabel.textContent = isRunning
+        ? '生物電訊聲態: 開 (電磁訊號 × 聖艾爾摩放電)'
+        : '生物電訊聲態: 開 (點畫面任一處即出聲)';
     }
 
-    async function ensureAudioReady(fromGesture = false) {
+    function initAudioSync(fromGesture = false) {
       if (!audioCtx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return false;
         try {
-          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          audioCtx = new AudioCtx();
         } catch (err) {
           return false;
         }
+        audioCtx.addEventListener('statechange', syncAudioUI);
         const now = audioCtx.currentTime;
 
         masterComp = audioCtx.createDynamicsCompressor();
@@ -1555,20 +1561,19 @@
         coronaSrc.start();
       }
 
-      if (audioCtx.state === 'suspended' && fromGesture) {
-        try {
-          await audioCtx.resume();
-        } catch (err) {}
+      if (fromGesture && audioCtx.state !== 'running') {
+        audioCtx.resume().then(() => {
+          syncAudioUI();
+        }).catch(() => {});
       }
 
-      const waiting = audioCtx.state !== 'running';
       if (fromGesture) userMuted = false;
-      updateSoundButtonUI(!userMuted, waiting && !userMuted);
-      return !waiting;
+      syncAudioUI();
+      return audioCtx.state === 'running';
     }
 
     function playEmSignalPulse(intensity = 1.0) {
-      if (!audioCtx || !state.audioActive || audioCtx.state !== 'running') return;
+      if (!audioCtx || !state.audioActive || userMuted) return;
       const now = audioCtx.currentTime;
       const pulseCount = Math.random() < 0.45 ? 3 : 2;
       const attraction = mushrooms[0] ? mushrooms[0].targetAttraction : 0;
@@ -1618,7 +1623,7 @@
     function playElectricShock(intensity = 1.0) {
       const clamped = Math.max(0.25, Math.min(1.2, intensity));
       state.burstDecay = Math.max(state.burstDecay, clamped);
-      if (!audioCtx || !state.audioActive || audioCtx.state !== 'running') return;
+      if (!audioCtx || !state.audioActive || userMuted) return;
 
       const now = audioCtx.currentTime;
 
@@ -1690,21 +1695,27 @@
       snapOsc.stop(now + 0.06);
     }
 
-    ensureAudioReady(false);
-    async function unlockAudioOnFirstGesture(e) {
+    if (typeof navigator.getAutoplayPolicy === 'function' && navigator.getAutoplayPolicy('audiocontext') === 'allowed') {
+      initAudioSync(false);
+    } else {
+      syncAudioUI();
+    }
+
+    function unlockAudioOnGesture(e) {
       if (userMuted) return;
       if (e && e.target && e.target.closest && e.target.closest('#sound-btn')) return;
-      const running = await ensureAudioReady(true);
-      if (running) {
+      const wasReady = audioCtx && audioCtx.state === 'running';
+      initAudioSync(true);
+      if (!wasReady && audioCtx && audioCtx.state === 'running') {
         playEmSignalPulse(1.0);
-        window.removeEventListener('pointerdown', unlockAudioOnFirstGesture, true);
-        window.removeEventListener('touchstart', unlockAudioOnFirstGesture, true);
-        window.removeEventListener('keydown', unlockAudioOnFirstGesture, true);
+        ['click', 'mousedown', 'mouseup', 'touchend', 'keydown'].forEach(evt => {
+          window.removeEventListener(evt, unlockAudioOnGesture, true);
+        });
       }
     }
-    window.addEventListener('pointerdown', unlockAudioOnFirstGesture, true);
-    window.addEventListener('touchstart', unlockAudioOnFirstGesture, true);
-    window.addEventListener('keydown', unlockAudioOnFirstGesture, true);
+    ['click', 'mousedown', 'mouseup', 'touchend', 'keydown'].forEach(evt => {
+      window.addEventListener(evt, unlockAudioOnGesture, true);
+    });
 
     window.addEventListener('pointermove', (e) => {
       pointerNormX = Math.max(0, Math.min(1, e.clientX / window.innerWidth));
@@ -1716,15 +1727,15 @@
       }
     });
 
-    soundBtn.addEventListener('click', async () => {
-      if (!audioCtx || !state.audioActive || audioCtx.state !== 'running') {
+    soundBtn.addEventListener('click', () => {
+      if (!audioCtx || userMuted || audioCtx.state !== 'running') {
         userMuted = false;
-        await ensureAudioReady(true);
+        initAudioSync(true);
         playEmSignalPulse(1.2);
       } else {
-        await audioCtx.suspend();
         userMuted = true;
-        updateSoundButtonUI(false);
+        audioCtx.suspend().then(syncAudioUI).catch(() => {});
+        syncAudioUI();
       }
     });
 

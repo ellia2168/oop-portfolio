@@ -1724,25 +1724,31 @@
       return buffer;
     }
 
-    function updateSoundButtonUI(isOn, waitingGesture = false) {
-      state.audioActive = isOn;
-      soundBtn.classList.toggle('active', isOn);
-      if (!isOn) {
+    function syncAudioUI() {
+      if (userMuted) {
+        state.audioActive = false;
+        soundBtn.classList.remove('active');
         soundLabel.textContent = '生物電訊聲態: 關';
-      } else if (waitingGesture) {
-        soundLabel.textContent = '生物電訊聲態: 開 (點畫面任一處即出聲)';
-      } else {
-        soundLabel.textContent = '生物電訊聲態: 開 (電磁訊號 × 電弧放電)';
+        return;
       }
+      state.audioActive = true;
+      soundBtn.classList.add('active');
+      const isRunning = audioCtx && audioCtx.state === 'running';
+      soundLabel.textContent = isRunning
+        ? '生物電訊聲態: 開 (電磁訊號 × 電弧放電)'
+        : '生物電訊聲態: 開 (點畫面任一處即出聲)';
     }
 
-    async function ensureAudioReady(fromGesture = false) {
+    function initAudioSync(fromGesture = false) {
       if (!audioCtx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return false;
         try {
-          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          audioCtx = new AudioCtx();
         } catch (err) {
           return false;
         }
+        audioCtx.addEventListener('statechange', syncAudioUI);
         const now = audioCtx.currentTime;
 
         masterComp = audioCtx.createDynamicsCompressor();
@@ -1835,23 +1841,20 @@
         coronaSrc.start();
       }
 
-      if (audioCtx.state === 'suspended' && fromGesture) {
-        try {
-          await audioCtx.resume();
-        } catch (err) {
-          // Ignore if browser still requires another gesture
-        }
+      if (fromGesture && audioCtx.state !== 'running') {
+        audioCtx.resume().then(() => {
+          syncAudioUI();
+        }).catch(() => {});
       }
 
-      const waiting = audioCtx.state !== 'running';
       if (fromGesture) userMuted = false;
-      updateSoundButtonUI(!userMuted, waiting && !userMuted);
-      return !waiting;
+      syncAudioUI();
+      return audioCtx.state === 'running';
     }
 
     // Play short radio/telemetry electromagnetic propagation signal burst
     function playEmSignalPulse(intensity = 1.0) {
-      if (!audioCtx || !state.audioActive || audioCtx.state !== 'running') return;
+      if (!audioCtx || !state.audioActive || userMuted) return;
       const now = audioCtx.currentTime;
       const pulseCount = Math.random() < 0.45 ? 3 : 2;
       const baseFreq = 780 + pointerNormX * 720 + (state.progress / 100) * 320;
@@ -1901,7 +1904,7 @@
     function triggerElectricShock(intensity = 1.0) {
       const clamped = Math.max(0.25, Math.min(1.2, intensity));
       state.shockFlash = Math.max(state.shockFlash, Math.min(1.0, 0.6 * clamped + 0.35));
-      if (!audioCtx || !state.audioActive || audioCtx.state !== 'running') return;
+      if (!audioCtx || !state.audioActive || userMuted) return;
 
       const now = audioCtx.currentTime;
 
@@ -1976,54 +1979,60 @@
       snapOsc.stop(now + 0.06);
     }
 
-    // Default ON: prepare AudioContext immediately and auto-unlock on first user gesture anywhere
-    ensureAudioReady(false);
-    async function unlockAudioOnFirstGesture(e) {
+    // Only auto-create AudioContext on load if browser explicitly allows autoplay;
+    // otherwise create synchronously inside the first real gesture (click/mousedown/touchend/keydown)
+    if (typeof navigator.getAutoplayPolicy === 'function' && navigator.getAutoplayPolicy('audiocontext') === 'allowed') {
+      initAudioSync(false);
+    } else {
+      syncAudioUI();
+    }
+
+    function unlockAudioOnGesture(e) {
       if (userMuted) return;
       if (e && e.target && e.target.closest && e.target.closest('#sound-btn')) return;
-      const running = await ensureAudioReady(true);
-      if (running) {
+      const wasReady = audioCtx && audioCtx.state === 'running';
+      initAudioSync(true);
+      if (!wasReady && audioCtx && audioCtx.state === 'running') {
         playEmSignalPulse(1.0);
-        window.removeEventListener('pointerdown', unlockAudioOnFirstGesture, true);
-        window.removeEventListener('touchstart', unlockAudioOnFirstGesture, true);
-        window.removeEventListener('keydown', unlockAudioOnFirstGesture, true);
+        ['click', 'mousedown', 'mouseup', 'touchend', 'keydown'].forEach(evt => {
+          window.removeEventListener(evt, unlockAudioOnGesture, true);
+        });
       }
     }
-    window.addEventListener('pointerdown', unlockAudioOnFirstGesture, true);
-    window.addEventListener('touchstart', unlockAudioOnFirstGesture, true);
-    window.addEventListener('keydown', unlockAudioOnFirstGesture, true);
+    ['click', 'mousedown', 'mouseup', 'touchend', 'keydown'].forEach(evt => {
+      window.addEventListener(evt, unlockAudioOnGesture, true);
+    });
 
-    soundBtn.addEventListener('click', async () => {
-      if (!audioCtx || !state.audioActive || audioCtx.state !== 'running') {
+    soundBtn.addEventListener('click', () => {
+      if (!audioCtx || userMuted || audioCtx.state !== 'running') {
         userMuted = false;
-        await ensureAudioReady(true);
+        initAudioSync(true);
         playEmSignalPulse(1.2);
       } else {
-        await audioCtx.suspend();
         userMuted = true;
-        updateSoundButtonUI(false);
+        audioCtx.suspend().then(syncAudioUI).catch(() => {});
+        syncAudioUI();
       }
     });
 
-    shockBtn.addEventListener('click', async () => {
+    shockBtn.addEventListener('click', () => {
       userMuted = false;
-      await ensureAudioReady(true);
+      initAudioSync(true);
       triggerElectricShock(1.0);
     });
 
     // Track pointer position for EM field sweep & short click for electric shock
     let pointerDownX = 0;
     let pointerDownY = 0;
-    container.addEventListener('pointerdown', (e) => {
+    window.addEventListener('pointerdown', (e) => {
       pointerDownX = e.clientX;
       pointerDownY = e.clientY;
-    });
-    container.addEventListener('pointerup', async (e) => {
+    }, true);
+    window.addEventListener('click', (e) => {
+      if (e.target && e.target.closest && (e.target.closest('.hud') || e.target.closest('.audio-controls'))) return;
       const moved = Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY);
-      if (moved < 6) {
-        if (!userMuted && (!audioCtx || audioCtx.state !== 'running')) {
-          await ensureAudioReady(true);
-        }
+      if (moved < 8) {
+        if (!userMuted) initAudioSync(true);
         triggerElectricShock(1.0);
       }
     });
