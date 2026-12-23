@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <title>M6 開園簡報 // 記憶噬電共振擬網菌</title>
+  <style>
+    @page {
+      size: 1280px 720px;
+      margin: 0;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      background: #02060d;
+      color: #f1f5f9;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    .slide {
+      width: 1280px;
+      height: 720px;
+      padding: 64px 80px;
+      position: relative;
+      overflow: hidden;
+      page-break-after: always;
+      break-after: page;
+      background:
+        radial-gradient(circle at 80% 25%, rgba(14, 165, 233, 0.16), transparent 48%),
+        linear-gradient(155deg, #02060d 0%, #061221 100%);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .slide:last-child { page-break-after: auto; break-after: auto; }
+
+    .slide::before {
+      content: "";
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 4px;
+      background: linear-gradient(90deg, #0ea5e9, #38bdf8, #818cf8);
+    }
+
+    .kicker {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 14px;
+      letter-spacing: 2.2px;
+      color: #38bdf8;
+    }
+
+    h1 {
+      font-size: 62px;
+      font-weight: 800;
+      line-height: 1.18;
+      background: linear-gradient(125deg, #f0f9ff 0%, #7dd3fc 60%, #a78bfa 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    h2 {
+      font-size: 44px;
+      font-weight: 700;
+      color: #f0f9ff;
+      margin-top: 10px;
+    }
+    .latin {
+      font-size: 22px;
+      color: #94a3b8;
+      font-style: italic;
+      margin-top: 14px;
+    }
+    .one-liner {
+      font-size: 24px;
+      line-height: 1.6;
+      color: #cbd5e1;
+      margin-top: 26px;
+      max-width: 520px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1.15fr;
+      gap: 56px;
+      align-items: center;
+      flex: 1;
+    }
+    .grid-2-rev {
+      display: grid;
+      grid-template-columns: 1.2fr 0.9fr;
+      gap: 56px;
+      align-items: center;
+      flex: 1;
+    }
+
+    .points {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 32px;
+    }
+    .points li {
+      padding-left: 22px;
+      border-left: 3px solid #38bdf8;
+    }
+    .points strong {
+      display: block;
+      font-size: 28px;
+      color: #e0f2fe;
+      margin-bottom: 6px;
+    }
+    .points span {
+      display: block;
+      font-size: 20px;
+      color: #94a3b8;
+      line-height: 1.5;
+    }
+
+    .shot {
+      border-radius: 18px;
+      overflow: hidden;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+      background: #02050a;
+    }
+    .shot img {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .closing-list {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+      margin: 40px 0;
+      max-width: 880px;
+    }
+    .closing-item {
+      display: flex;
+      align-items: baseline;
+      gap: 20px;
+      font-size: 24px;
+      color: #e2e8f0;
+      padding-bottom: 18px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .closing-num {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: #38bdf8;
+      font-size: 18px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .url-pill {
+      display: inline-block;
+      padding: 12px 22px;
+      border-radius: 999px;
+      background: rgba(14, 165, 233, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #bae6fd;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 17px;
+    }
+
+    .footer {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      color: #64748b;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Slide 1: Cover -->
+  <section class="slide">
+    <div class="kicker">M6 開園 // 後未來動物園</div>
+    <div class="grid-2">
+      <div>
+        <h1>記憶噬電<br>共振擬網菌</h1>
+        <div class="latin">Noospora Memorabilis</div>
+        <p class="one-liner">
+          沒有人類之後的世界裡，<br>一株靠「吃電」活著、會彼此傳電的真菌。
+        </p>
+      </div>
+      <div class="shot">
+        <img src="m6-closeup.png" alt="記憶噬電共振擬網菌">
+      </div>
+    </div>
+    <div class="footer">
+      <span>物件導向程式設計</span>
+      <span>01 / 04</span>
+    </div>
+  </section>
+
+  <!-- Slide 2: What is it -->
+  <section class="slide">
+    <div>
+      <div class="kicker">物種介紹</div>
+      <h2>牠是什麼？</h2>
+    </div>
+    <div class="grid-2">
+      <ul class="points">
+        <li>
+          <strong>吃電，而不是曬太陽</strong>
+          <span>黑曜石菌傘吸收殘留的電磁能量</span>
+        </li>
+        <li>
+          <strong>看得出牠是活的</strong>
+          <span>有能量靠近，菌柄會跟著彎過去</span>
+        </li>
+        <li>
+          <strong>7 株共用一張神經網</strong>
+          <span>一株放電，會連鎖傳給旁邊的同伴</span>
+        </li>
+      </ul>
+      <div class="shot">
+        <img src="m6-network.png" alt="菌絲神經橋與蕈褶發光">
+      </div>
+    </div>
+    <div class="footer">
+      <span>記憶噬電共振擬網菌</span>
+      <span>02 / 04</span>
+    </div>
+  </section>
+
+  <!-- Slide 3: How to interact -->
+  <section class="slide">
+    <div>
+      <div class="kicker">現場體驗</div>
+      <h2>怎麼跟牠互動？</h2>
+    </div>
+    <div class="grid-2-rev">
+      <div class="shot">
+        <img src="m6-screenshot.png" alt="M6 展演模式畫面">
+      </div>
+      <ul class="points">
+        <li>
+          <strong>移動滑鼠／揮手</strong>
+          <span>引導整座菌落朝你傾斜</span>
+        </li>
+        <li>
+          <strong>點擊畫面</strong>
+          <span>觸發連鎖電弧與記憶孢子</span>
+        </li>
+        <li>
+          <strong>點一下開啟聲音</strong>
+          <span>即時聽到牠的生物電脈衝</span>
+        </li>
+      </ul>
+    </div>
+    <div class="footer">
+      <span>m6-zoo/index.html（可直接用網址打開）</span>
+      <span>03 / 04</span>
+    </div>
+  </section>
+
+  <!-- Slide 4: Key fixes & closing -->
+  <section class="slide">
+    <div>
+      <div class="kicker">修正與邀請</div>
+      <h2>卡過哪裡，怎麼解？</h2>
+    </div>
+    <div class="closing-list">
+      <div class="closing-item">
+        <span class="closing-num">01</span>
+        <span><strong>剛開網頁沒聲音</strong> → 改成點一下畫面就同步解鎖音效</span>
+      </div>
+      <div class="closing-item">
+        <span class="closing-num">02</span>
+        <span><strong>菌傘太亮、地板破圖</strong> → 調暗菌傘反光、下移底層岩盤</span>
+      </div>
+      <div class="closing-item">
+        <span class="closing-num">03</span>
+        <span><strong>控制面板擋住作品</strong> → 預設收合，展演時畫面更乾淨</span>
+      </div>
+    </div>
+    <div style="margin-bottom: 12px;">
+      <span class="url-pill">github.com/ellia2168/oop-portfolio</span>
+    </div>
+    <div class="footer">
+      <span>謝謝大家 · 歡迎一起來互動</span>
+      <span>04 / 04</span>
+    </div>
+  </section>
+
+</body>
+</html>

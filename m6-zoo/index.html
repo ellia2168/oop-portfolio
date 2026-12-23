@@ -1,0 +1,2302 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>M6 開園展出 // 記憶噬電共振擬網菌 (Noospora Memorabilis)</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
+      background: #02050a;
+      color: #e2e8f0;
+      font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", "PingFang TC", "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+      user-select: none;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+    }
+
+    /* Clean HUD mode (Press H) */
+    body.hud-hidden .hud-layer {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(-6px);
+    }
+    .hud-layer {
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+
+    /* Top Bar */
+    #top-bar {
+      position: fixed;
+      top: 18px;
+      left: 20px;
+      right: 20px;
+      z-index: 20;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      pointer-events: none;
+    }
+    #top-bar > * { pointer-events: auto; }
+
+    /* Museum Placard */
+    #placard {
+      max-width: 430px;
+      padding: 12px 16px;
+      background: rgba(3, 9, 16, 0.72);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 14px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    }
+    .placard-kicker {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 10px;
+      letter-spacing: 1.8px;
+      text-transform: uppercase;
+      color: #38bdf8;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      margin-bottom: 4px;
+    }
+    .live-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #38bdf8;
+      box-shadow: 0 0 8px #38bdf8;
+      animation: pulse 1.8s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.35; transform: scale(0.75); }
+    }
+    #placard h1 {
+      font-size: 19px;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+      background: linear-gradient(125deg, #e0f2fe, #38bdf8, #a78bfa);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      line-height: 1.25;
+    }
+    .placard-latin {
+      font-size: 11px;
+      color: #94a3b8;
+      font-style: italic;
+      margin-top: 2px;
+    }
+    .placard-summary {
+      font-size: 11.5px;
+      color: #cbd5e1;
+      line-height: 1.5;
+      margin-top: 6px;
+    }
+
+    /* Action Toolbar */
+    #toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 6px;
+      max-width: 720px;
+    }
+    .pill-btn {
+      background: rgba(4, 11, 20, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      color: #cbd5e1;
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.2s ease;
+      white-space: nowrap;
+    }
+    .pill-btn:hover {
+      background: rgba(14, 165, 233, 0.22);
+      border-color: rgba(56, 189, 248, 0.75);
+      color: #f8fafc;
+    }
+    .pill-btn.active {
+      background: rgba(2, 132, 199, 0.36);
+      border-color: #38bdf8;
+      color: #e0f2fe;
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.28);
+    }
+    .pill-btn.warn {
+      border-color: rgba(244, 63, 94, 0.45);
+      color: #fecdd3;
+    }
+
+    /* Side Drawers */
+    .drawer {
+      position: fixed;
+      top: 108px;
+      bottom: 64px;
+      width: 356px;
+      max-width: calc(100vw - 32px);
+      z-index: 25;
+      background: rgba(4, 10, 18, 0.88);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 16px;
+      padding: 16px 18px;
+      overflow-y: auto;
+      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.75);
+      transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+    }
+    .drawer::-webkit-scrollbar { width: 4px; }
+    .drawer::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.35); border-radius: 4px; }
+
+    #controls-drawer {
+      left: 20px;
+      transform: translateX(0);
+    }
+    #controls-drawer.collapsed {
+      transform: translateX(calc(-100% - 36px));
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    #guide-drawer {
+      right: 20px;
+      transform: translateX(0);
+    }
+    #guide-drawer.collapsed {
+      transform: translateX(calc(100% + 36px));
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .panel-section {
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .panel-section:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: none; }
+
+    .panel-title {
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 1.4px;
+      text-transform: uppercase;
+      color: #7dd3fc;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .stage-badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 600;
+      background: rgba(14, 165, 233, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #bae6fd;
+      letter-spacing: 0.4px;
+    }
+
+    .control-group { margin-bottom: 9px; }
+    .control-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: #94a3b8;
+      margin-bottom: 4px;
+    }
+    .control-val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: #38bdf8;
+      font-weight: 600;
+    }
+    input[type=range] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 5px;
+      border-radius: 3px;
+      background: rgba(255, 255, 255, 0.1);
+      outline: none;
+      cursor: pointer;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #38bdf8;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.8);
+      cursor: pointer;
+    }
+
+    .btn-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+      gap: 6px;
+      margin-top: 6px;
+    }
+    .btn {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      color: #cbd5e1;
+      padding: 6px 8px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s;
+      text-align: center;
+    }
+    .btn:hover {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: rgba(56, 189, 248, 0.65);
+      color: #fff;
+    }
+    .btn.active {
+      background: #0284c7;
+      border-color: #38bdf8;
+      color: #f0f9ff;
+      box-shadow: 0 0 10px rgba(14, 165, 233, 0.45);
+    }
+
+    .timeline-row {
+      display: flex;
+      justify-content: space-between;
+      margin: 6px 0 8px;
+      font-size: 9.5px;
+      color: #64748b;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .timeline-node { cursor: pointer; transition: color 0.15s; }
+    .timeline-node.active { color: #38bdf8; font-weight: 700; }
+
+    /* Telemetry Box */
+    .tel-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .tel-card {
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(15, 23, 42, 0.6);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+    }
+    .tel-k { font-size: 10px; color: #94a3b8; }
+    .tel-v {
+      font-size: 13px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-weight: 700;
+      color: #7dd3fc;
+      margin-top: 2px;
+    }
+
+    /* Guide Cards */
+    .guide-item {
+      margin-bottom: 12px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(14, 165, 233, 0.06);
+      border-left: 3px solid #38bdf8;
+    }
+    .guide-item h3 {
+      font-size: 12px;
+      color: #bae6fd;
+      margin-bottom: 4px;
+    }
+    .guide-item p {
+      font-size: 11.5px;
+      color: #cbd5e1;
+      line-height: 1.55;
+    }
+
+    /* Bottom Hint Bar */
+    #bottom-bar {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: rgba(3, 9, 16, 0.76);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(56, 189, 248, 0.24);
+      font-size: 11px;
+      color: #cbd5e1;
+      white-space: nowrap;
+      max-width: calc(100vw - 24px);
+      overflow-x: auto;
+    }
+    #bottom-bar kbd {
+      display: inline-block;
+      padding: 1px 6px;
+      font-size: 10px;
+      border-radius: 4px;
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #bae6fd;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    /* Small Webcam Preview for M5 Motion Sensing */
+    #cam-preview-wrap {
+      position: fixed;
+      right: 20px;
+      bottom: 62px;
+      width: 152px;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      background: rgba(2, 6, 12, 0.88);
+      z-index: 22;
+      display: none;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+    }
+    #cam-preview-wrap.visible { display: block; }
+    #cam-preview-wrap video {
+      width: 100%;
+      height: 86px;
+      object-fit: cover;
+      transform: scaleX(-1);
+      display: block;
+      opacity: 0.85;
+    }
+    #cam-preview-label {
+      font-size: 10px;
+      padding: 4px 8px;
+      color: #7dd3fc;
+      display: flex;
+      justify-content: space-between;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    #cam-toast {
+      position: fixed;
+      top: 96px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 30;
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #e0f2fe;
+      font-size: 12px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+    #cam-toast.show { opacity: 1; }
+
+    /* Offline / WebGL Fallback */
+    #fallback {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: #02050a;
+      color: #e2e8f0;
+      padding: 24px;
+      text-align: center;
+    }
+    #fallback.show { display: flex; }
+    #fallback-box {
+      max-width: 440px;
+      padding: 24px;
+      border-radius: 16px;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      background: rgba(6, 15, 26, 0.92);
+    }
+
+    @media (max-width: 780px) {
+      #top-bar { flex-direction: column; align-items: stretch; }
+      #toolbar { justify-content: flex-start; max-width: none; }
+      #placard { max-width: none; }
+      #bottom-bar { font-size: 10px; }
+      .drawer { top: 175px; }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="canvas-container"></div>
+
+  <div id="fallback">
+    <div id="fallback-box">
+      <h2 style="color:#38bdf8;margin-bottom:8px;">無法啟動 3D 展演場景</h2>
+      <p id="fallback-msg" style="font-size:13px;color:#cbd5e1;line-height:1.6;">
+        請確認網路連線（需載入 Three.js），並使用支援 WebGL 的現代瀏覽器開啟。
+      </p>
+    </div>
+  </div>
+
+  <!-- Top Museum Header & Toolbar -->
+  <div id="top-bar" class="hud-layer">
+    <div id="placard">
+      <div class="placard-kicker">
+        <span class="live-dot"></span>
+        <span>POST-FUTURE ZOO // M6 展演館 · 07 株共生菌落</span>
+      </div>
+      <h1>記憶噬電共振擬網菌</h1>
+      <div class="placard-latin">Noospora Memorabilis · Miocene Superposition [15.0 Ma]</div>
+      <div class="placard-summary">
+        以黑色素噬電為生、將電磁殘響編織入地底菌絲網的擬網菌族群。當觀眾靠近，整座菌落會向你傾斜並透過神經橋交換脈衝。
+      </div>
+    </div>
+
+    <div id="toolbar">
+      <button id="btn-sound" class="pill-btn active" title="切換生物電訊聲引擎">
+        <span>🔊</span><span id="txt-sound">聲態：開</span>
+      </button>
+      <button id="btn-input-mode" class="pill-btn" title="在滑鼠探針與鏡頭動態感測之間切換">
+        <span>🖐</span><span id="txt-input">互動：滑鼠</span>
+      </button>
+      <button id="btn-orbit" class="pill-btn active" title="自動環繞展演運鏡 (O)">
+        <span>◎</span><span>自動巡航</span>
+      </button>
+      <button id="btn-controls" class="pill-btn" title="展開研究員控制面板">
+        <span>⚙</span><span>控制面板</span>
+      </button>
+      <button id="btn-guide" class="pill-btn" title="查看物種導覽卡">
+        <span>📘</span><span>物種導覽卡</span>
+      </button>
+      <button id="btn-fullscreen" class="pill-btn" title="全螢幕展出 (F)">
+        <span>⛶</span><span>全螢幕</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Toast Notice -->
+  <div id="cam-toast"></div>
+
+  <!-- Left Drawer: Researcher Controls (Collapsed by default in M6 Exhibition Mode) -->
+  <aside id="controls-drawer" class="drawer collapsed hud-layer">
+    <div class="panel-section">
+      <div class="panel-title">
+        <span>族群與感測互動 (M4 × M5)</span>
+        <span id="badge-state" class="stage-badge">共振追隨中</span>
+      </div>
+      <div class="control-group">
+        <div class="control-label">
+          <span>趨電轉向靈敏度</span>
+          <span id="v-sens" class="control-val">1.3x</span>
+        </div>
+        <input type="range" id="sl-sens" min="0.2" max="2.5" step="0.1" value="1.3">
+      </div>
+      <div class="control-group">
+        <div class="control-label">
+          <span>族群神經共振強度</span>
+          <span id="v-sync" class="control-val">100%</span>
+        </div>
+        <input type="range" id="sl-sync" min="0" max="200" step="10" value="100">
+      </div>
+      <div class="control-group">
+        <div class="control-label">
+          <span>棲地環境光輝</span>
+          <span id="v-env" class="control-val">100%</span>
+        </div>
+        <input type="range" id="sl-env" min="40" max="160" step="5" value="100">
+      </div>
+      <div class="btn-grid">
+        <button class="btn active" id="btn-tracking">趨電追隨: 開</button>
+        <button class="btn" id="btn-discharge">⚡ 連鎖放電</button>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-title">
+        <span>四維縮時生長 (4D Morphing)</span>
+        <span id="badge-stage" class="stage-badge">④ 開傘噴孢期</span>
+      </div>
+      <div class="control-group">
+        <div class="control-label">
+          <span>生長階段進度</span>
+          <span id="v-progress" class="control-val">82%</span>
+        </div>
+        <input type="range" id="sl-progress" min="0" max="100" step="0.5" value="82">
+      </div>
+      <div class="timeline-row">
+        <span class="timeline-node" data-target="8">① 原基</span>
+        <span class="timeline-node" data-target="32">② 拔高</span>
+        <span class="timeline-node" data-target="60">③ 破膜</span>
+        <span class="timeline-node active" data-target="82">④ 開傘</span>
+        <span class="timeline-node" data-target="98">⑤ 噴孢</span>
+      </div>
+      <div class="control-group">
+        <div class="control-label">
+          <span>縮時播放倍率</span>
+          <span id="v-speed" class="control-val">0.8x</span>
+        </div>
+        <input type="range" id="sl-speed" min="0.1" max="3.0" step="0.1" value="0.8">
+      </div>
+      <div class="btn-grid">
+        <button class="btn active" id="btn-play">暫停縮時</button>
+        <button class="btn active" id="btn-loop">生滅迴圈: 開</button>
+        <button class="btn" id="btn-reset">重置原基</button>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-title"><span>形態微分參數</span></div>
+      <div class="control-group">
+        <div class="control-label">
+          <span>菌傘外翻開合</span>
+          <span id="v-flaring" class="control-val">1.10</span>
+        </div>
+        <input type="range" id="sl-flaring" min="0.5" max="1.6" step="0.05" value="1.10">
+      </div>
+      <div class="control-group">
+        <div class="control-label">
+          <span>邊緣波浪褶皺</span>
+          <span id="v-wave" class="control-val">0.08</span>
+        </div>
+        <input type="range" id="sl-wave" min="0" max="0.22" step="0.01" value="0.08">
+      </div>
+      <div class="control-group">
+        <div class="control-label">
+          <span>菌柄基礎曲率</span>
+          <span id="v-curve" class="control-val">0.32</span>
+        </div>
+        <input type="range" id="sl-curve" min="0" max="0.9" step="0.04" value="0.32">
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-title"><span>物種表現型態</span></div>
+      <div class="btn-grid">
+        <button class="btn active" data-preset="noosphere">記憶噬電擬網</button>
+        <button class="btn" data-preset="melanin">黑天鵝噬電</button>
+        <button class="btn" data-preset="mycena">幽冥螢光</button>
+        <button class="btn" data-preset="ghost">幽靈白傘</button>
+        <button class="btn" data-preset="amanita">毒蠅幻境</button>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-title"><span>展館觀測視角</span></div>
+      <div class="btn-grid">
+        <button class="btn active" data-cam="wide">展館全景</button>
+        <button class="btn" data-cam="hero">主株特寫</button>
+        <button class="btn" data-cam="gills">蕈褶仰視</button>
+        <button class="btn" data-cam="cap">穹頂俯視</button>
+        <button class="btn" data-cam="network">神經橋網路</button>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-title"><span>即時共生遙測</span></div>
+      <div class="tel-grid">
+        <div class="tel-card">
+          <div class="tel-k">共生個體數</div>
+          <div class="tel-v" id="tel-colony">7 株</div>
+        </div>
+        <div class="tel-card">
+          <div class="tel-k">共振神經橋</div>
+          <div class="tel-v" id="tel-bridges">11 條</div>
+        </div>
+        <div class="tel-card">
+          <div class="tel-k">觀眾探針距離</div>
+          <div class="tel-v" id="tel-dist">2.6 m</div>
+        </div>
+        <div class="tel-card">
+          <div class="tel-k">主株偏折角度</div>
+          <div class="tel-v" id="tel-angle">12.4°</div>
+        </div>
+        <div class="tel-card">
+          <div class="tel-k">族群噬電通量</div>
+          <div class="tel-v" id="tel-uptake">9.2 mJ/s</div>
+        </div>
+        <div class="tel-card">
+          <div class="tel-k">記憶孢子釋放</div>
+          <div class="tel-v" id="tel-spores">980 /s</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Right Drawer: Museum Species Guide Card -->
+  <aside id="guide-drawer" class="drawer collapsed hud-layer">
+    <div class="panel-title">
+      <span>物種導覽卡 · 五欄設定</span>
+      <button class="btn" id="btn-close-guide" style="padding:3px 8px;">✕</button>
+    </div>
+
+    <div class="guide-item">
+      <h3>01 世界觀背景</h3>
+      <p>在人類退場後的玻璃化岩盤與殘留電磁場之中，記憶噬電共振擬網菌於中新世疊加層（15.0 Ma）重新甦醒。牠們不依賴陽光，而是吸收空間裡游離的電離輻射與殘響波。</p>
+    </div>
+
+    <div class="guide-item">
+      <h3>02 形態與感官構造</h3>
+      <p>黑曜石般高金屬度菌傘負責捕獲電磁波；傘下發光蕈褶如相控陣列般進行讀寫；地底 48 條菌絲網構成「活體硬碟」，將刺激轉化為脈衝封包。</p>
+    </div>
+
+    <div class="guide-item">
+      <h3>03 個體天性（M3）</h3>
+      <p>具備<strong>向電性追隨</strong>（菌柄朝電磁源彎曲）、<strong>近場噬電調製</strong>（距離越近發光與脈衝越快），以及<strong>聖艾爾摩放電反饋</strong>（受刺激時爆發電弧與記憶孢子）。</p>
+    </div>
+
+    <div class="guide-item">
+      <h3>04 族群關係（M4）</h3>
+      <p>從 3 株擴展為 <strong>7 株共生菌落</strong>，彼此透過 11 條神經橋相連。單一植株偵測到擾動或放電時，電位波會依序傳遞到鄰近子株，引發全群連鎖電弧與共振發光。</p>
+    </div>
+
+    <div class="guide-item">
+      <h3>05 棲地與觀眾互動（M5 → M6）</h3>
+      <p>觀眾本身就是棲地中的電磁干擾源：可用<strong>滑鼠／觸控</strong>引導探針並點擊放電，或開啟<strong>鏡頭動態感測</strong>，揮手即能牽動整片菌落與即時生成的 Web Audio 生物電聲態。</p>
+    </div>
+
+    <div style="margin-top:12px;font-size:11px;color:#94a3b8;line-height:1.6;">
+      <div>快捷鍵：<kbd style="padding:1px 5px;border:1px solid #38bdf866;border-radius:4px;color:#bae6fd;">Space</kbd> 連鎖放電 · <kbd style="padding:1px 5px;border:1px solid #38bdf866;border-radius:4px;color:#bae6fd;">O</kbd> 自動巡航 · <kbd style="padding:1px 5px;border:1px solid #38bdf866;border-radius:4px;color:#bae6fd;">H</kbd> 純淨截圖模式 · <kbd style="padding:1px 5px;border:1px solid #38bdf866;border-radius:4px;color:#bae6fd;">F</kbd> 全螢幕</div>
+    </div>
+  </aside>
+
+  <!-- Hidden Video/Canvas for lightweight webcam motion sensing -->
+  <div id="cam-preview-wrap" class="hud-layer">
+    <video id="cam-video" autoplay playsinline muted></video>
+    <div id="cam-preview-label">
+      <span>動態感測中</span>
+      <span id="cam-motion-val">0%</span>
+    </div>
+  </div>
+  <canvas id="motion-canvas" width="64" height="48" style="display:none;"></canvas>
+
+  <!-- Bottom Interaction Pill -->
+  <div id="bottom-bar" class="hud-layer">
+    <span>移動滑鼠／揮手＝引導電磁場</span>
+    <span>·</span>
+    <span>點擊畫面／<kbd>Space</kbd>＝連鎖電弧放電</span>
+    <span>·</span>
+    <span>拖曳＝旋轉視角</span>
+    <span>·</span>
+    <span><kbd>H</kbd> 隱藏介面</span>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <script>
+    (function () {
+      const fallbackEl = document.getElementById('fallback');
+      const fallbackMsg = document.getElementById('fallback-msg');
+
+      if (typeof THREE === 'undefined' || typeof THREE.OrbitControls === 'undefined') {
+        fallbackMsg.textContent = '無法載入 Three.js 3D 函式庫，請檢查網路連線後重新整理頁面。';
+        fallbackEl.classList.add('show');
+        return;
+      }
+
+      // ============================================================
+      // 1. STATE & SPECIES PRESETS
+      // ============================================================
+      const SPECIES_PRESETS = {
+        noosphere: {
+          name: '記憶噬電擬網菌',
+          capColor: 0x05080f,
+          capEmissive: 0x0369a1,
+          capEmissiveIntensity: 0.22,
+          stipeColor: 0x0f172a,
+          stipeEmissive: 0x0ea5e9,
+          stipeEmissiveIntensity: 0.38,
+          gillColor: 0x38bdf8,
+          gillEmissive: 0x0ea5e9,
+          sporeColor: 0x7dd3fc,
+          arcColor: 0xe0f2fe,
+          lightColor: 0x38bdf8,
+          roughness: 0.14,
+          metalness: 0.92
+        },
+        melanin: {
+          name: '黑天鵝噬電菌',
+          capColor: 0x040507,
+          capEmissive: 0x6366f1,
+          capEmissiveIntensity: 0.7,
+          stipeColor: 0x161e2e,
+          stipeEmissive: 0x818cf8,
+          stipeEmissiveIntensity: 0.5,
+          gillColor: 0x60a5fa,
+          gillEmissive: 0x4f46e5,
+          sporeColor: 0xa5b4fc,
+          arcColor: 0xc4b5fd,
+          lightColor: 0x818cf8,
+          roughness: 0.18,
+          metalness: 0.88
+        },
+        mycena: {
+          name: '幽冥螢光小菇',
+          capColor: 0x064e3b,
+          capEmissive: 0x10b981,
+          capEmissiveIntensity: 0.9,
+          stipeColor: 0xd1fae5,
+          stipeEmissive: 0x059669,
+          stipeEmissiveIntensity: 0.45,
+          gillColor: 0xa7f3d0,
+          gillEmissive: 0x34d399,
+          sporeColor: 0x6ee7b7,
+          arcColor: 0x99f6e4,
+          lightColor: 0x34d399,
+          roughness: 0.34,
+          metalness: 0.12
+        },
+        ghost: {
+          name: '幽靈白傘',
+          capColor: 0xf1f5f9,
+          capEmissive: 0x93c5fd,
+          capEmissiveIntensity: 0.36,
+          stipeColor: 0xe2e8f0,
+          stipeEmissive: 0x60a5fa,
+          stipeEmissiveIntensity: 0.22,
+          gillColor: 0xffffff,
+          gillEmissive: 0xbfdbfe,
+          sporeColor: 0xdbeafe,
+          arcColor: 0xe0f2fe,
+          lightColor: 0x93c5fd,
+          roughness: 0.26,
+          metalness: 0.1
+        },
+        amanita: {
+          name: '毒蠅傘幻境',
+          capColor: 0xcc1414,
+          capEmissive: 0x590404,
+          capEmissiveIntensity: 0.32,
+          stipeColor: 0xf8fafc,
+          stipeEmissive: 0x94a3b8,
+          stipeEmissiveIntensity: 0.12,
+          gillColor: 0xffffff,
+          gillEmissive: 0xd1d5db,
+          sporeColor: 0xfecaca,
+          arcColor: 0xfde68a,
+          lightColor: 0xf87171,
+          roughness: 0.42,
+          metalness: 0.1
+        }
+      };
+
+      let activePreset = SPECIES_PRESETS.noosphere;
+
+      const state = {
+        progress: 82,
+        isPlaying: true,
+        isLooping: true,
+        speed: 0.8,
+        flaring: 1.1,
+        waviness: 0.08,
+        curvature: 0.32,
+        sporeCount: 1500,
+        vortexSpeed: 1.15,
+        pulseSpeed: 1.75,
+        envGlow: 1.0,
+        enableTracking: true,
+        sensitivity: 1.3,
+        syncStrength: 100,
+        audioActive: true,
+        autoOrbit: true,
+        inputMode: 'mouse', // 'mouse' | 'camera'
+        burstDecay: 0.0,
+        waveOriginPos: new THREE.Vector3(0, 1.5, 0),
+        waveStartTime: -99,
+        waveActive: false
+      };
+
+      // ============================================================
+      // 2. THREE.JS SCENE & RENDERER
+      // ============================================================
+      const container = document.getElementById('canvas-container');
+      const scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x020710, 0.02);
+
+      const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.1, 150);
+      camera.position.set(0, 4.9, 11.4);
+
+      let renderer;
+      try {
+        renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      } catch (err) {
+        fallbackMsg.textContent = '瀏覽器無法建立 WebGL 繪圖環境，請嘗試開啟硬體加速或更換瀏覽器。';
+        fallbackEl.classList.add('show');
+        return;
+      }
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.15;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      container.appendChild(renderer.domElement);
+
+      const controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.05;
+      controls.maxPolarAngle = Math.PI / 2 + 0.03;
+      controls.minDistance = 1.6;
+      controls.maxDistance = 30;
+      controls.target.set(0, 1.45, 0);
+      controls.autoRotate = state.autoOrbit;
+      controls.autoRotateSpeed = 0.55;
+
+      // Stop auto-orbit briefly if user drags manually? Keep toggle explicit and smooth.
+      controls.addEventListener('start', () => {
+        if (camTween) {
+          clearInterval(camTween);
+          camTween = null;
+        }
+      });
+
+      // Lighting
+      const ambientLight = new THREE.AmbientLight(0x091320, 1.35);
+      scene.add(ambientLight);
+
+      const overheadLight = new THREE.DirectionalLight(0x7dd3fc, 1.25);
+      overheadLight.position.set(3.5, 9, 4.5);
+      overheadLight.castShadow = true;
+      overheadLight.shadow.mapSize.width = 1024;
+      overheadLight.shadow.mapSize.height = 1024;
+      overheadLight.shadow.bias = -0.001;
+      scene.add(overheadLight);
+
+      const rimLight = new THREE.DirectionalLight(activePreset.lightColor, 1.55);
+      rimLight.position.set(-4.5, 2.5, -4.5);
+      scene.add(rimLight);
+
+      const clusterGlowLight = new THREE.PointLight(activePreset.lightColor, 2.4, 10.5);
+      clusterGlowLight.position.set(0, 1.1, 0);
+      scene.add(clusterGlowLight);
+
+      // ============================================================
+      // 3. HABITAT ENVIRONMENT (M5: Slab, Sky Dome, Trees, Monoliths)
+      // ============================================================
+      const slabGeo = new THREE.CylinderGeometry(5.6, 6.1, 0.48, 72);
+      const slabMat = new THREE.MeshStandardMaterial({
+        color: 0x07080b,
+        roughness: 0.92,
+        metalness: 0.16
+      });
+      const slab = new THREE.Mesh(slabGeo, slabMat);
+      slab.position.y = -0.32;
+      slab.receiveShadow = true;
+      scene.add(slab);
+
+      // Subtle resonant energy ring around habitat slab
+      const habitatRingGeo = new THREE.TorusGeometry(5.62, 0.032, 10, 96);
+      habitatRingGeo.rotateX(Math.PI / 2);
+      const habitatRingMat = new THREE.MeshStandardMaterial({
+        color: 0x082f49,
+        emissive: 0x38bdf8,
+        emissiveIntensity: 0.78,
+        roughness: 0.2,
+        metalness: 0.8
+      });
+      const habitatRing = new THREE.Mesh(habitatRingGeo, habitatRingMat);
+      habitatRing.position.y = -0.04;
+      scene.add(habitatRing);
+
+      // Inner rippled terrain (sits cleanly above slab with zero z-fighting)
+      const terrainGeo = new THREE.RingGeometry(0.01, 5.52, 64, 20);
+      terrainGeo.rotateX(-Math.PI / 2);
+      const tPos = terrainGeo.attributes.position;
+      for (let i = 0; i < tPos.count; i++) {
+        const x = tPos.getX(i);
+        const z = tPos.getZ(i);
+        const dist = Math.hypot(x, z);
+        const bump = Math.sin(x * 2.4) * Math.cos(z * 2.3) * 0.055 + Math.sin(dist * 3.8) * 0.025;
+        tPos.setY(i, bump);
+      }
+      terrainGeo.computeVertexNormals();
+      const terrain = new THREE.Mesh(
+        terrainGeo,
+        new THREE.MeshStandardMaterial({ color: 0x06080d, roughness: 0.92, metalness: 0.14 })
+      );
+      terrain.position.y = -0.01;
+      terrain.receiveShadow = true;
+      scene.add(terrain);
+
+      // Extended outer floor
+      const outerFloorGeo = new THREE.RingGeometry(5.35, 44, 60, 20);
+      outerFloorGeo.rotateX(-Math.PI / 2);
+      const ofPos = outerFloorGeo.attributes.position;
+      for (let i = 0; i < ofPos.count; i++) {
+        const x = ofPos.getX(i);
+        const z = ofPos.getZ(i);
+        const r = Math.hypot(x, z);
+        const noise = Math.sin(x * 0.3) * Math.cos(z * 0.33) * 0.45 + Math.sin(x * 0.78 + z * 0.5) * 0.18;
+        const blend = Math.min(1.0, Math.max(0.0, (r - 5.4) / 3.2));
+        ofPos.setY(i, -0.24 + noise * blend);
+      }
+      outerFloorGeo.computeVertexNormals();
+      const outerFloor = new THREE.Mesh(
+        outerFloorGeo,
+        new THREE.MeshStandardMaterial({ color: 0x060507, roughness: 0.93, metalness: 0.12 })
+      );
+      outerFloor.receiveShadow = true;
+      scene.add(outerFloor);
+
+      // Quantum Sky Dome
+      const domeGeo = new THREE.SphereGeometry(82, 36, 28);
+      const domeMat = new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        uniforms: {
+          time: { value: 0 },
+          glowStrength: { value: 1.0 },
+          energyBoost: { value: 0.0 },
+          topColor: { value: new THREE.Color(0x010409) },
+          bottomColor: { value: new THREE.Color(0x040d18) }
+        },
+        vertexShader: `
+          varying vec3 vWorldPosition;
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorldPosition = wp.xyz;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 topColor;
+          uniform vec3 bottomColor;
+          uniform float glowStrength;
+          uniform float energyBoost;
+          uniform float time;
+          varying vec3 vWorldPosition;
+          varying vec2 vUv;
+
+          float hash(vec2 p) {
+            return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+          }
+
+          void main() {
+            float h = normalize(vWorldPosition).y;
+            vec3 col = bottomColor;
+            if (h > 0.0) {
+              float mixMid = smoothstep(0.0, 0.45, h);
+              float mixTop = smoothstep(0.35, 0.92, h);
+              col = mix(bottomColor, vec3(0.02, 0.12, 0.2) * glowStrength, mixMid);
+              col = mix(col, topColor, mixTop);
+
+              float wave1 = sin(vUv.x * 10.0 + time * 0.35 + sin(vUv.y * 6.0)) * 0.5 + 0.5;
+              float wave2 = cos(vUv.y * 12.0 - time * 0.28 + cos(vUv.x * 7.0)) * 0.5 + 0.5;
+              float ribbon = pow(wave1 * wave2, 2.2);
+              vec3 plasmaCol = mix(vec3(0.05, 0.78, 0.98), vec3(0.62, 0.36, 0.98), sin(time * 0.24 + vUv.x * 3.14) * 0.5 + 0.5);
+              col += plasmaCol * ribbon * (0.62 + energyBoost * 0.55) * glowStrength * smoothstep(0.04, 0.68, h);
+
+              vec2 starGrid = floor(vUv * 260.0);
+              float rnd = hash(starGrid);
+              if (rnd > 0.982) {
+                float twinkle = sin(time * 2.5 + rnd * 6.28) * 0.5 + 0.5;
+                col += vec3(0.55, 0.92, 1.0) * twinkle * 0.72 * glowStrength * (h - 0.08);
+              }
+            } else {
+              col = mix(bottomColor, vec3(0.01, 0.02, 0.04), -h);
+            }
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `
+      });
+      scene.add(new THREE.Mesh(domeGeo, domeMat));
+
+      // Surrounding Trees with Neural Vines
+      const treeVinesList = [];
+      const treeAngles = [0.22, 0.88, 1.62, 2.34, 3.16, 3.88, 4.62, 5.32, 5.95];
+      const treeDists = [11.8, 14.5, 12.2, 15.6, 13.0, 12.5, 14.8, 11.9, 13.6];
+      const treeHeights = [12, 15, 13, 16, 14, 12, 15, 13, 14];
+
+      treeAngles.forEach((angle, idx) => {
+        const tx = Math.cos(angle) * treeDists[idx];
+        const tz = Math.sin(angle) * treeDists[idx];
+        const th = treeHeights[idx];
+
+        const trunkGeo = new THREE.CylinderGeometry(0.55 + Math.random() * 0.25, 1.35 + Math.random() * 0.4, th, 12, 8);
+        const trkPos = trunkGeo.attributes.position;
+        for (let i = 0; i < trkPos.count; i++) {
+          const y = trkPos.getY(i);
+          trkPos.setX(i, trkPos.getX(i) + Math.sin(y * 0.32 + idx) * 0.35);
+        }
+        trunkGeo.computeVertexNormals();
+
+        const trunkMesh = new THREE.Mesh(
+          trunkGeo,
+          new THREE.MeshStandardMaterial({ color: 0x070a0e, roughness: 0.95, metalness: 0.06 })
+        );
+        trunkMesh.position.set(tx, th * 0.48 - 0.2, tz);
+        trunkMesh.rotation.y = Math.random() * Math.PI * 2;
+        scene.add(trunkMesh);
+
+        const vinePts = [];
+        const vineRev = 3.2 + Math.random() * 1.4;
+        const vineSegs = 40;
+        for (let s = 0; s <= vineSegs; s++) {
+          const t = s / vineSegs;
+          const vY = (t - 0.5) * th * 0.85;
+          const vR = 1.42 - t * 0.65;
+          const vA = t * Math.PI * 2 * vineRev + idx;
+          const swayX = Math.sin(vY * 0.32 + idx) * 0.35;
+          vinePts.push(new THREE.Vector3(Math.cos(vA) * vR + swayX, vY, Math.sin(vA) * vR));
+        }
+        const vineGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(vinePts), 36, 0.06, 6, false);
+        const vineMat = new THREE.MeshStandardMaterial({
+          color: 0x041824,
+          emissive: idx % 2 === 0 ? 0x0284c7 : 0x38bdf8,
+          emissiveIntensity: 0.88,
+          roughness: 0.24
+        });
+        const vineMesh = new THREE.Mesh(vineGeo, vineMat);
+        vineMesh.position.copy(trunkMesh.position);
+        vineMesh.rotation.copy(trunkMesh.rotation);
+        scene.add(vineMesh);
+        treeVinesList.push({ mat: vineMat, baseIntensity: 0.78, phase: idx * 0.8 });
+      });
+
+      // Vitrified Neural Monoliths
+      const monolithMats = [];
+      for (let r = 0; r < 14; r++) {
+        const rAngle = (r / 14) * Math.PI * 2 + (Math.random() - 0.5) * 0.3;
+        const rDist = 6.2 + Math.random() * 5.8;
+        const h = 2.1 + Math.random() * 1.9;
+        const obeliskMat = new THREE.MeshStandardMaterial({
+          color: 0x03080f,
+          emissive: 0x0284c7,
+          emissiveIntensity: 0.32,
+          roughness: 0.12,
+          metalness: 0.88
+        });
+        const obelisk = new THREE.Mesh(new THREE.ConeGeometry(0.32 + Math.random() * 0.22, h, 4), obeliskMat);
+        obelisk.position.set(Math.cos(rAngle) * rDist, h * 0.32, Math.sin(rAngle) * rDist);
+        obelisk.rotation.set((Math.random() - 0.5) * 0.32, Math.random() * Math.PI, (Math.random() - 0.5) * 0.32);
+        scene.add(obelisk);
+        monolithMats.push(obeliskMat);
+      }
+
+      // Ground Mycelium Living Hard Drive
+      const myceliumLines = [];
+      const MYCELIUM_BRANCHES = 48;
+      for (let b = 0; b < MYCELIUM_BRANCHES; b++) {
+        const pts = [];
+        const baseAngle = (b / MYCELIUM_BRANCHES) * Math.PI * 2 + (Math.random() - 0.5) * 0.2;
+        let r = 0.2 + Math.random() * 0.15;
+        let angle = baseAngle;
+        const segs = 14 + Math.floor(Math.random() * 10);
+        for (let s = 0; s < segs; s++) {
+          r += 0.1 + Math.random() * 0.08;
+          angle += (Math.random() - 0.5) * 0.24;
+          pts.push(new THREE.Vector3(Math.cos(angle) * r, 0.022 + Math.random() * 0.015, Math.sin(angle) * r));
+        }
+        const branchGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), segs * 2, 0.021 * (1.0 - (b % 3) * 0.18), 6, false);
+        const branchMat = new THREE.MeshStandardMaterial({
+          color: 0x051a24,
+          emissive: activePreset.stipeEmissive,
+          emissiveIntensity: 0.62,
+          roughness: 0.28
+        });
+        scene.add(new THREE.Mesh(branchGeo, branchMat));
+        myceliumLines.push({
+          mat: branchMat,
+          baseEmissive: 0.62,
+          offset: Math.random() * Math.PI * 2,
+          distRatio: b / MYCELIUM_BRANCHES
+        });
+      }
+
+      // ============================================================
+      // 4. M3/M4 COLONY ORGANISM CLASS (7 Symbiotic Specimens)
+      // ============================================================
+      class DynamicMushroom {
+        constructor(scene, options = {}) {
+          this.group = new THREE.Group();
+          scene.add(this.group);
+
+          this.id = options.id || 0;
+          this.offsetX = options.x || 0;
+          this.offsetZ = options.z || 0;
+          this.scaleMultiplier = options.scale || 1.0;
+          this.phaseShift = options.phaseShift || 0;
+          this.baseCurveDir = options.curveDir || 0;
+
+          this.currentCurveDir = this.baseCurveDir;
+          this.currentCurvature = state.curvature;
+          this.swayPhase = Math.random() * Math.PI * 2;
+          this.targetAttraction = 0;
+          this.localBurst = 0; // Individual wave discharge energy
+
+          this.group.position.set(this.offsetX, 0, this.offsetZ);
+
+          this.capMat = new THREE.MeshStandardMaterial({
+            color: activePreset.capColor,
+            emissive: activePreset.capEmissive,
+            emissiveIntensity: activePreset.capEmissiveIntensity,
+            roughness: activePreset.roughness,
+            metalness: activePreset.metalness,
+            side: THREE.DoubleSide
+          });
+          this.stipeMat = new THREE.MeshStandardMaterial({
+            color: activePreset.stipeColor,
+            emissive: activePreset.stipeEmissive,
+            emissiveIntensity: activePreset.stipeEmissiveIntensity,
+            roughness: 0.52,
+            metalness: 0.16
+          });
+          this.gillsMat = new THREE.MeshStandardMaterial({
+            color: activePreset.gillColor,
+            emissive: activePreset.gillEmissive,
+            emissiveIntensity: 0.9,
+            roughness: 0.28,
+            side: THREE.DoubleSide
+          });
+          this.veilMat = new THREE.MeshStandardMaterial({
+            color: activePreset.stipeColor,
+            transparent: true,
+            opacity: 0.82,
+            roughness: 0.8,
+            side: THREE.DoubleSide
+          });
+
+          this.capRings = 20;
+          this.capSegments = 36;
+          this.capGeo = new THREE.CylinderGeometry(0.1, 1, 0.5, this.capSegments, this.capRings, true);
+          this.capMesh = new THREE.Mesh(this.capGeo, this.capMat);
+          this.capMesh.castShadow = true;
+          this.group.add(this.capMesh);
+
+          this.stipeRings = 20;
+          this.stipeSegments = 14;
+          this.stipeGeo = new THREE.CylinderGeometry(0.1, 0.18, 2.5, this.stipeSegments, this.stipeRings, true);
+          this.stipeMesh = new THREE.Mesh(this.stipeGeo, this.stipeMat);
+          this.stipeMesh.castShadow = true;
+          this.group.add(this.stipeMesh);
+
+          this.gillsGeo = new THREE.RingGeometry(0.12, 1.0, 32, 4);
+          this.gillsGeo.rotateX(Math.PI / 2);
+          this.gillsMesh = new THREE.Mesh(this.gillsGeo, this.gillsMat);
+          this.group.add(this.gillsMesh);
+
+          this.veilGeo = new THREE.TorusGeometry(0.22, 0.055, 8, 22);
+          this.veilGeo.rotateX(Math.PI / 2);
+          this.veilMesh = new THREE.Mesh(this.veilGeo, this.veilMat);
+          this.group.add(this.veilMesh);
+
+          this.lastCapApexY = 1.0;
+          this.lastCapRadius = 0.5;
+          this.worldCapPos = new THREE.Vector3(this.offsetX, 1.0, this.offsetZ);
+        }
+
+        applyPreset(p) {
+          this.capMat.color.setHex(p.capColor);
+          this.capMat.emissive.setHex(p.capEmissive);
+          this.capMat.emissiveIntensity = p.capEmissiveIntensity;
+          this.capMat.roughness = p.roughness;
+          this.capMat.metalness = p.metalness;
+
+          this.stipeMat.color.setHex(p.stipeColor);
+          this.stipeMat.emissive.setHex(p.stipeEmissive);
+          this.stipeMat.emissiveIntensity = p.stipeEmissiveIntensity;
+
+          this.gillsMat.color.setHex(p.gillColor);
+          this.gillsMat.emissive.setHex(p.gillEmissive);
+          this.veilMat.color.setHex(p.stipeColor);
+        }
+
+        update(globalGrowth, params, time, delta, radiationPos, colonyResonance) {
+          const g = Math.max(0.04, Math.min(1.0, (globalGrowth - this.phaseShift) / (1.0 - this.phaseShift * 0.58)));
+          const baseHeight = (0.28 + 2.25 * Math.pow(g, 0.85)) * this.scaleMultiplier;
+          const capOpening = params.flaring;
+          const waviness = params.waviness;
+
+          if (this.localBurst > 0) {
+            this.localBurst = Math.max(0, this.localBurst - delta * 2.1);
+          }
+
+          // M3 Sense-Think-Act + M4 Colony Resonance Steering
+          if (params.enableTracking && radiationPos) {
+            const dx = radiationPos.x - this.offsetX;
+            const dz = radiationPos.z - this.offsetZ;
+            const dist = Math.hypot(dx, dz);
+            const targetAngle = Math.atan2(dx, dz);
+
+            let diff = targetAngle - this.currentCurveDir;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            this.currentCurveDir += diff * 0.08 * params.sensitivity;
+
+            const direct = Math.max(0, 1.0 - dist / 7.2);
+            const shared = colonyResonance * 0.45 * (params.syncStrength / 100);
+            this.targetAttraction = Math.min(1.4, direct + shared);
+
+            this.currentCurvature = THREE.MathUtils.lerp(
+              this.currentCurvature,
+              params.curvature + this.targetAttraction * 0.42 * params.sensitivity,
+              0.08
+            );
+          } else {
+            this.swayPhase += delta * 1.1;
+            this.currentCurveDir = this.baseCurveDir + Math.sin(this.swayPhase) * 0.16;
+            this.currentCurvature = params.curvature;
+            this.targetAttraction = colonyResonance * 0.2 * (params.syncStrength / 100);
+          }
+
+          const energyGlow = this.targetAttraction * 0.28 + this.localBurst * 1.25 + params.burstDecay * 0.3;
+          this.capMat.emissiveIntensity = activePreset.capEmissiveIntensity + energyGlow * 0.55;
+          this.stipeMat.emissiveIntensity = activePreset.stipeEmissiveIntensity + energyGlow * 0.7;
+          this.gillsMat.emissiveIntensity = 1.05 + energyGlow * 1.5;
+
+          // 1. Stipe vertices in-place
+          const sPos = this.stipeGeo.attributes.position.array;
+          const swayAmp = 0.24 * this.currentCurvature * this.scaleMultiplier;
+          const curveDir = this.currentCurveDir;
+          const stemRadius = (0.16 - 0.05 * g) * this.scaleMultiplier;
+
+          let apexX = 0, apexY = baseHeight, apexZ = 0;
+          for (let r = 0; r <= this.stipeRings; r++) {
+            const t = r / this.stipeRings;
+            const y = t * baseHeight;
+            const sway = Math.sin(t * Math.PI) * swayAmp;
+            const cx = Math.cos(curveDir) * sway;
+            const cz = Math.sin(curveDir) * sway;
+            if (r === this.stipeRings) {
+              apexX = cx; apexY = y; apexZ = cz;
+            }
+            const rCur = stemRadius * (1.25 - 0.45 * t);
+            for (let s = 0; s <= this.stipeSegments; s++) {
+              const angle = (s / this.stipeSegments) * Math.PI * 2;
+              const idx = (r * (this.stipeSegments + 1) + s) * 3;
+              sPos[idx] = cx + Math.cos(angle) * rCur;
+              sPos[idx + 1] = y;
+              sPos[idx + 2] = cz + Math.sin(angle) * rCur;
+            }
+          }
+          this.stipeGeo.attributes.position.needsUpdate = true;
+          this.stipeGeo.computeVertexNormals();
+          this.lastCapApexY = apexY;
+
+          // 2. Veil collar
+          const veilT = 0.68;
+          const veilSway = Math.sin(veilT * Math.PI) * swayAmp;
+          this.veilMesh.position.set(Math.cos(curveDir) * veilSway, veilT * baseHeight, Math.sin(curveDir) * veilSway);
+          const veilScale = (0.7 + 0.58 * Math.min(1.0, g * 1.5)) * this.scaleMultiplier;
+          this.veilMesh.scale.set(veilScale, veilScale * (1.0 + g * 0.45), veilScale);
+          this.veilMat.opacity = Math.max(0.1, 0.95 - g * 0.55);
+
+          // 3. Cap vertices
+          const maxR = (0.22 + 1.24 * Math.pow(g, 0.75) * capOpening) * this.scaleMultiplier;
+          this.lastCapRadius = maxR;
+          const domeDepth = 0.45 * (1.0 - g * 0.45) * this.scaleMultiplier;
+          const cPos = this.capGeo.attributes.position.array;
+
+          for (let r = 0; r <= this.capRings; r++) {
+            const u = r / this.capRings;
+            const ringR = maxR * Math.sin(u * Math.PI * 0.5);
+            const edgeFlare = Math.pow(u, 4) * (g > 0.75 ? (g - 0.75) * 0.35 : 0.0);
+            const ringY = domeDepth * Math.cos(u * Math.PI * 0.52) + edgeFlare;
+            for (let s = 0; s <= this.capSegments; s++) {
+              const angle = (s / this.capSegments) * Math.PI * 2;
+              const idx = (r * (this.capSegments + 1) + s) * 3;
+              let wave = 0;
+              if (u > 0.35) {
+                const edgeFactor = (u - 0.35) / 0.65;
+                wave = Math.sin(angle * 12.0 + time * 0.5 + this.id) * waviness * edgeFactor * 0.28;
+              }
+              cPos[idx] = Math.cos(angle) * (ringR + wave);
+              cPos[idx + 1] = ringY + wave * 0.4;
+              cPos[idx + 2] = Math.sin(angle) * (ringR + wave);
+            }
+          }
+          this.capGeo.attributes.position.needsUpdate = true;
+          this.capGeo.computeVertexNormals();
+
+          this.capMesh.position.set(apexX, apexY, apexZ);
+          this.capMesh.rotation.z = Math.sin(curveDir) * swayAmp * 0.7;
+          this.capMesh.rotation.x = -Math.cos(curveDir) * swayAmp * 0.7;
+
+          // 4. Gills
+          this.gillsMesh.position.set(apexX, apexY - 0.02, apexZ);
+          this.gillsMesh.rotation.copy(this.capMesh.rotation);
+          const gillScale = maxR * 0.95;
+          this.gillsMesh.scale.set(gillScale, 1.0, gillScale);
+
+          // Store world cap center for inter-organism lightning arcs
+          this.worldCapPos.set(this.offsetX + apexX, apexY + domeDepth * 0.6, this.offsetZ + apexZ);
+          this.group.visible = globalGrowth >= this.phaseShift * 0.42;
+        }
+      }
+
+      // Instantiate 7 symbiotic specimens
+      const colonySpecs = [
+        { x: 0.0,  z: 0.0,  scale: 1.06, phaseShift: 0.00, curveDir: 0.3 },  // 0: Hero Mother
+        { x: -1.45, z: 0.75, scale: 0.78, phaseShift: 0.08, curveDir: 2.2 }, // 1: Sub-adult
+        { x: 1.38, z: -0.78, scale: 0.68, phaseShift: 0.14, curveDir: -1.1 },// 2: Sub-adult
+        { x: -0.68, z: -1.85, scale: 0.54, phaseShift: 0.22, curveDir: 0.9 },// 3: Outer node
+        { x: 2.45, z: 0.92, scale: 0.58, phaseShift: 0.18, curveDir: -2.4 }, // 4: Outer node
+        { x: -2.55, z: -0.95, scale: 0.49, phaseShift: 0.26, curveDir: 1.8 },// 5: Outer node
+        { x: 0.72, z: 2.25, scale: 0.52, phaseShift: 0.20, curveDir: 3.0 }   // 6: Outer node
+      ];
+      const mushrooms = colonySpecs.map((spec, idx) => new DynamicMushroom(scene, { id: idx, ...spec }));
+
+      // ============================================================
+      // 5. M4 NEURAL BRIDGES & SIGNAL PACKETS + CHAIN LIGHTNING ARCS
+      // ============================================================
+      const bridgePairs = [
+        [0, 1], [0, 2], [0, 3], [0, 4], [0, 6],
+        [1, 5], [1, 6], [2, 3], [2, 4], [3, 5], [4, 6]
+      ];
+      const neuralBridges = [];
+      const packetGeo = new THREE.SphereGeometry(0.055, 10, 10);
+
+      bridgePairs.forEach(([aIdx, bIdx], idx) => {
+        const a = mushrooms[aIdx];
+        const b = mushrooms[bIdx];
+        const midX = (a.offsetX + b.offsetX) * 0.5 + (Math.random() - 0.5) * 0.35;
+        const midZ = (a.offsetZ + b.offsetZ) * 0.5 + (Math.random() - 0.5) * 0.35;
+        const curve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(a.offsetX, 0.04, a.offsetZ),
+          new THREE.Vector3(midX, 0.09 + Math.random() * 0.06, midZ),
+          new THREE.Vector3(b.offsetX, 0.04, b.offsetZ)
+        ]);
+        const mat = new THREE.MeshStandardMaterial({
+          color: 0x062030,
+          emissive: activePreset.lightColor,
+          emissiveIntensity: 0.85,
+          roughness: 0.25
+        });
+        scene.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 20, 0.026, 6, false), mat));
+
+        const packetMat = new THREE.MeshBasicMaterial({ color: activePreset.arcColor });
+        const packetMesh = new THREE.Mesh(packetGeo, packetMat);
+        scene.add(packetMesh);
+
+        neuralBridges.push({
+          aIdx, bIdx, curve, mat, packetMesh, packetMat,
+          speed: 0.35 + Math.random() * 0.35,
+          phase: Math.random(),
+          dir: idx % 2 === 0 ? 1 : -1
+        });
+      });
+
+      // Dynamic 3D Lightning Arcs between caps during chain discharge
+      const ARC_SEGS = 12;
+      const arcObjects = [];
+      bridgePairs.forEach(([aIdx, bIdx]) => {
+        const posArr = new Float32Array((ARC_SEGS + 1) * 3);
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+        const mat = new THREE.LineBasicMaterial({
+          color: activePreset.arcColor,
+          transparent: true,
+          opacity: 0,
+          blending: THREE.AdditiveBlending
+        });
+        const line = new THREE.Line(geo, mat);
+        scene.add(line);
+        arcObjects.push({ aIdx, bIdx, geo, mat, life: 0 });
+      });
+
+      function updateArcGeometry(arcObj, jitter = 0.22) {
+        const pA = mushrooms[arcObj.aIdx].worldCapPos;
+        const pB = mushrooms[arcObj.bIdx].worldCapPos;
+        const arr = arcObj.geo.attributes.position.array;
+        for (let i = 0; i <= ARC_SEGS; i++) {
+          const t = i / ARC_SEGS;
+          const arch = Math.sin(t * Math.PI) * 0.38;
+          const j = i === 0 || i === ARC_SEGS ? 0 : jitter;
+          arr[i * 3] = THREE.MathUtils.lerp(pA.x, pB.x, t) + (Math.random() - 0.5) * j;
+          arr[i * 3 + 1] = THREE.MathUtils.lerp(pA.y, pB.y, t) + arch + (Math.random() - 0.5) * j;
+          arr[i * 3 + 2] = THREE.MathUtils.lerp(pA.z, pB.z, t) + (Math.random() - 0.5) * j;
+        }
+        arcObj.geo.attributes.position.needsUpdate = true;
+      }
+
+      // ============================================================
+      // 6. SPORES & ELECTROMAGNETIC VISITOR PROBE
+      // ============================================================
+      const MAX_SPORES = 2200;
+      const sporeGeo = new THREE.BufferGeometry();
+      const sporePositions = new Float32Array(MAX_SPORES * 3);
+      const sporeVelocities = [];
+      const sporeLifetimes = new Float32Array(MAX_SPORES);
+      const sporeMaxLives = new Float32Array(MAX_SPORES);
+
+      function createSporeTexture() {
+        const c = document.createElement('canvas');
+        c.width = 64; c.height = 64;
+        const ctx = c.getContext('2d');
+        const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+        g.addColorStop(0, 'rgba(255,255,255,1)');
+        g.addColorStop(0.28, 'rgba(125,211,252,0.9)');
+        g.addColorStop(0.6, 'rgba(14,165,233,0.22)');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 64, 64);
+        return new THREE.CanvasTexture(c);
+      }
+
+      for (let i = 0; i < MAX_SPORES; i++) {
+        sporePositions[i * 3] = (Math.random() - 0.5) * 3.5;
+        sporePositions[i * 3 + 1] = 0.5 + Math.random() * 2.8;
+        sporePositions[i * 3 + 2] = (Math.random() - 0.5) * 3.5;
+        sporeVelocities.push(new THREE.Vector3(
+          (Math.random() - 0.5) * 0.015,
+          0.01 + Math.random() * 0.018,
+          (Math.random() - 0.5) * 0.015
+        ));
+        sporeLifetimes[i] = Math.random() * 100;
+        sporeMaxLives[i] = 80 + Math.random() * 70;
+      }
+      sporeGeo.setAttribute('position', new THREE.BufferAttribute(sporePositions, 3));
+      const sporeMat = new THREE.PointsMaterial({
+        color: activePreset.sporeColor,
+        size: 0.125,
+        map: createSporeTexture(),
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        opacity: 0.85
+      });
+      scene.add(new THREE.Points(sporeGeo, sporeMat));
+
+      // Visitor Probe Orb
+      const radiationOrb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.14, 16, 16),
+        new THREE.MeshBasicMaterial({ color: activePreset.lightColor, wireframe: true })
+      );
+      radiationOrb.add(new THREE.PointLight(activePreset.lightColor, 2.8, 6.5));
+      radiationOrb.position.set(1.8, 1.9, 1.8);
+      scene.add(radiationOrb);
+
+      const mousePlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.85);
+      const raycaster = new THREE.Raycaster();
+      const mouseNorm = new THREE.Vector2(0, 0);
+      const targetRadiationPos = new THREE.Vector3(1.8, 1.85, 1.8);
+
+      window.addEventListener('pointermove', (e) => {
+        if (state.inputMode !== 'mouse') return;
+        mouseNorm.x = (e.clientX / window.innerWidth) * 2 - 1;
+        mouseNorm.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        raycaster.setFromCamera(mouseNorm, camera);
+        const hit = new THREE.Vector3();
+        if (raycaster.ray.intersectPlane(mousePlane, hit)) {
+          hit.x = Math.max(-5.2, Math.min(5.2, hit.x));
+          hit.z = Math.max(-5.2, Math.min(5.2, hit.z));
+          targetRadiationPos.copy(hit);
+        }
+
+        pointerNormX = Math.max(0, Math.min(1, e.clientX / window.innerWidth));
+        pointerNormY = Math.max(0, Math.min(1, e.clientY / window.innerHeight));
+        const nowMs = performance.now();
+        if (state.audioActive && nowMs - lastPointerBurstAt > 260) {
+          lastPointerBurstAt = nowMs;
+          playEmSignalPulse(0.68);
+        }
+      });
+
+      // ============================================================
+      // 7. WEB AUDIO API BIO-ELECTRIC SOUND ENGINE
+      // ============================================================
+      let audioCtx = null;
+      let masterGain = null;
+      let droneOsc = null;
+      let droneHarmOsc = null;
+      let emCarrierOsc = null;
+      let emModOsc = null;
+      let emFilter = null;
+      let emSignalGain = null;
+      let coronaGain = null;
+      let coronaFilter = null;
+      let electricDistortionCurve = null;
+      let crackleBuffer = null;
+      let userMuted = false;
+
+      let pointerNormX = 0.5;
+      let pointerNormY = 0.5;
+      let lastSignalBurstTime = 0;
+      let lastAutoDischargeTime = 0;
+      let nextAutoDischargeGap = 2.8;
+      let lastPointerBurstAt = 0;
+
+      const btnSound = document.getElementById('btn-sound');
+      const txtSound = document.getElementById('txt-sound');
+
+      function makeDistortionCurve(amount = 80) {
+        const n = 1024;
+        const curve = new Float32Array(n);
+        const deg = Math.PI / 180;
+        for (let i = 0; i < n; i++) {
+          const x = (i * 2) / n - 1;
+          curve[i] = ((3 + amount) * x * 20 * deg) / (Math.PI + amount * Math.abs(x));
+        }
+        return curve;
+      }
+
+      function createCrackleBuffer(ctx) {
+        const len = Math.floor(ctx.sampleRate * 0.45);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        let env = 0;
+        for (let i = 0; i < len; i++) {
+          env = Math.random() < 0.035 ? 0.6 + Math.random() * 0.4 : env * 0.965;
+          data[i] = (Math.random() * 2 - 1) * (0.12 + 0.88 * env);
+        }
+        return buf;
+      }
+
+      function syncAudioUI() {
+        if (userMuted) {
+          state.audioActive = false;
+          btnSound.classList.remove('active');
+          txtSound.textContent = '聲態：靜音';
+          return;
+        }
+        state.audioActive = true;
+        btnSound.classList.add('active');
+        const running = audioCtx && audioCtx.state === 'running';
+        txtSound.textContent = running ? '聲態：運作中' : '聲態：點畫面啟用';
+      }
+
+      function initAudioSync(fromGesture = false) {
+        if (!audioCtx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return false;
+          try { audioCtx = new AudioCtx(); } catch (e) { return false; }
+          audioCtx.addEventListener('statechange', syncAudioUI);
+          const now = audioCtx.currentTime;
+
+          const comp = audioCtx.createDynamicsCompressor();
+          comp.threshold.setValueAtTime(-14, now);
+          comp.ratio.setValueAtTime(6, now);
+
+          masterGain = audioCtx.createGain();
+          masterGain.gain.setValueAtTime(0.9, now);
+          masterGain.connect(comp);
+          comp.connect(audioCtx.destination);
+
+          electricDistortionCurve = makeDistortionCurve(85);
+          crackleBuffer = createCrackleBuffer(audioCtx);
+
+          // 1. Cytoplasm Drone
+          droneOsc = audioCtx.createOscillator();
+          droneHarmOsc = audioCtx.createOscillator();
+          const df = audioCtx.createBiquadFilter();
+          const dg = audioCtx.createGain();
+          const dhg = audioCtx.createGain();
+          droneOsc.type = 'sine';
+          droneOsc.frequency.setValueAtTime(54, now);
+          droneHarmOsc.type = 'triangle';
+          droneHarmOsc.frequency.setValueAtTime(108, now);
+          df.type = 'lowpass';
+          df.frequency.setValueAtTime(250, now);
+          dg.gain.setValueAtTime(0.13, now);
+          dhg.gain.setValueAtTime(0.05, now);
+          droneOsc.connect(df);
+          droneHarmOsc.connect(dhg);
+          dhg.connect(df);
+          df.connect(dg);
+          dg.connect(masterGain);
+          droneOsc.start();
+          droneHarmOsc.start();
+
+          // 2. FM EM Carrier
+          emCarrierOsc = audioCtx.createOscillator();
+          emModOsc = audioCtx.createOscillator();
+          const emModGain = audioCtx.createGain();
+          emFilter = audioCtx.createBiquadFilter();
+          emSignalGain = audioCtx.createGain();
+          emCarrierOsc.type = 'sine';
+          emCarrierOsc.frequency.setValueAtTime(420, now);
+          emModOsc.type = 'triangle';
+          emModOsc.frequency.setValueAtTime(18, now);
+          emModGain.gain.setValueAtTime(150, now);
+          emFilter.type = 'bandpass';
+          emFilter.frequency.setValueAtTime(680, now);
+          emFilter.Q.setValueAtTime(3.2, now);
+          emSignalGain.gain.setValueAtTime(0.08, now);
+          emModOsc.connect(emModGain);
+          emModGain.connect(emCarrierOsc.frequency);
+          emCarrierOsc.connect(emFilter);
+          emFilter.connect(emSignalGain);
+          emSignalGain.connect(masterGain);
+          emModOsc.start();
+          emCarrierOsc.start();
+
+          // 3. Corona Static Bed
+          const coronaSrc = audioCtx.createBufferSource();
+          coronaSrc.buffer = crackleBuffer;
+          coronaSrc.loop = true;
+          coronaFilter = audioCtx.createBiquadFilter();
+          coronaFilter.type = 'bandpass';
+          coronaFilter.frequency.setValueAtTime(2400, now);
+          coronaFilter.Q.setValueAtTime(1.6, now);
+          const shaper = audioCtx.createWaveShaper();
+          shaper.curve = electricDistortionCurve;
+          coronaGain = audioCtx.createGain();
+          coronaGain.gain.setValueAtTime(0.032, now);
+          coronaSrc.connect(coronaFilter);
+          coronaFilter.connect(shaper);
+          shaper.connect(coronaGain);
+          coronaGain.connect(masterGain);
+          coronaSrc.start();
+        }
+        if (fromGesture && audioCtx.state !== 'running') {
+          audioCtx.resume().then(syncAudioUI).catch(() => {});
+        }
+        if (fromGesture) userMuted = false;
+        syncAudioUI();
+        return audioCtx.state === 'running';
+      }
+
+      function playEmSignalPulse(intensity = 1.0) {
+        if (!audioCtx || !state.audioActive || userMuted || audioCtx.state !== 'running') return;
+        const now = audioCtx.currentTime;
+        const count = Math.random() < 0.4 ? 3 : 2;
+        const attraction = mushrooms[0].targetAttraction;
+        const baseFreq = 760 + pointerNormX * 680 + attraction * 340;
+        const f = audioCtx.createBiquadFilter();
+        f.type = 'bandpass';
+        f.frequency.setValueAtTime(baseFreq * 1.12, now);
+        f.Q.setValueAtTime(2.8, now);
+        f.connect(masterGain);
+        for (let i = 0; i < count; i++) {
+          const st = now + i * 0.056;
+          const dur = 0.045;
+          const osc = audioCtx.createOscillator();
+          const mod = audioCtx.createOscillator();
+          const mg = audioCtx.createGain();
+          const env = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(baseFreq * (1 + i * 0.16), st);
+          osc.frequency.exponentialRampToValueAtTime(baseFreq * (1.32 + i * 0.16), st + dur);
+          mod.type = 'square';
+          mod.frequency.setValueAtTime(42 + attraction * 20, st);
+          mg.gain.setValueAtTime(135, st);
+          env.gain.setValueAtTime(0.0001, st);
+          env.gain.linearRampToValueAtTime(Math.min(0.22, 0.14 * intensity), st + 0.004);
+          env.gain.exponentialRampToValueAtTime(0.0001, st + dur);
+          mod.connect(mg); mg.connect(osc.frequency);
+          osc.connect(env); env.connect(f);
+          mod.start(st); osc.start(st);
+          mod.stop(st + dur + 0.01); osc.stop(st + dur + 0.01);
+        }
+      }
+
+      function playElectricShock(intensity = 1.0) {
+        if (!audioCtx || !state.audioActive || userMuted || audioCtx.state !== 'running') return;
+        const c = Math.max(0.25, Math.min(1.2, intensity));
+        const now = audioCtx.currentTime;
+
+        const src = audioCtx.createBufferSource();
+        src.buffer = crackleBuffer;
+        const f = audioCtx.createBiquadFilter();
+        f.type = 'bandpass';
+        f.frequency.setValueAtTime(3200, now);
+        f.frequency.exponentialRampToValueAtTime(680, now + 0.36);
+        f.Q.setValueAtTime(1.8, now);
+        const shaper = audioCtx.createWaveShaper();
+        shaper.curve = electricDistortionCurve;
+        shaper.oversample = '2x';
+        const g = audioCtx.createGain();
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(0.5 * c, now + 0.003);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
+        src.connect(f); f.connect(shaper); shaper.connect(g); g.connect(masterGain);
+        src.start(now);
+
+        const buzz = audioCtx.createOscillator();
+        const bg = audioCtx.createGain();
+        buzz.type = 'sawtooth';
+        buzz.frequency.setValueAtTime(160, now);
+        buzz.frequency.exponentialRampToValueAtTime(56, now + 0.22);
+        bg.gain.setValueAtTime(0.001, now);
+        bg.gain.linearRampToValueAtTime(0.22 * c, now + 0.004);
+        bg.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+        buzz.connect(bg); bg.connect(masterGain);
+        buzz.start(now); buzz.stop(now + 0.25);
+      }
+
+      if (typeof navigator.getAutoplayPolicy === 'function' && navigator.getAutoplayPolicy('audiocontext') === 'allowed') {
+        initAudioSync(false);
+      } else {
+        syncAudioUI();
+      }
+
+      function unlockAudio(e) {
+        if (userMuted) return;
+        if (e && e.target && e.target.closest && e.target.closest('#btn-sound')) return;
+        const wasReady = audioCtx && audioCtx.state === 'running';
+        initAudioSync(true);
+        if (!wasReady && audioCtx && audioCtx.state === 'running') {
+          playEmSignalPulse(1.0);
+          ['click', 'mousedown', 'touchend', 'keydown'].forEach(ev => window.removeEventListener(ev, unlockAudio, true));
+        }
+      }
+      ['click', 'mousedown', 'touchend', 'keydown'].forEach(ev => window.addEventListener(ev, unlockAudio, true));
+
+      btnSound.addEventListener('click', () => {
+        if (!audioCtx || userMuted || audioCtx.state !== 'running') {
+          userMuted = false;
+          initAudioSync(true);
+          playEmSignalPulse(1.1);
+        } else {
+          userMuted = true;
+          audioCtx.suspend().then(syncAudioUI).catch(() => {});
+          syncAudioUI();
+        }
+      });
+
+      // ============================================================
+      // 8. CHAIN-REACTION DISCHARGE (M4 Colony Wave)
+      // ============================================================
+      function triggerChainDischarge(originVec) {
+        state.burstDecay = 1.0;
+        state.waveActive = true;
+        state.waveStartTime = clock.getElapsedTime();
+        state.waveOriginPos.copy(originVec || radiationOrb.position);
+        playElectricShock(1.0);
+
+        // Immediately light up lightning arcs with staggered life
+        arcObjects.forEach((arc, i) => {
+          arc.life = 0.75 + Math.random() * 0.45;
+          updateArcGeometry(arc, 0.28);
+        });
+
+        // Fast spore burst from hero + 2 neighbors
+        const pos = sporeGeo.attributes.position.array;
+        for (let i = 0; i < 360; i++) {
+          const m = mushrooms[i % 3];
+          const ang = Math.random() * Math.PI * 2;
+          const r = (0.18 + Math.random() * 0.9) * m.lastCapRadius;
+          pos[i * 3] = m.worldCapPos.x + Math.cos(ang) * r;
+          pos[i * 3 + 1] = Math.max(0.5, m.worldCapPos.y - 0.12);
+          pos[i * 3 + 2] = m.worldCapPos.z + Math.sin(ang) * r;
+          sporeVelocities[i].set(
+            (Math.random() - 0.5) * 0.085,
+            0.038 + Math.random() * 0.06,
+            (Math.random() - 0.5) * 0.085
+          );
+          sporeLifetimes[i] = 0;
+        }
+        sporeGeo.attributes.position.needsUpdate = true;
+
+        document.getElementById('badge-state').textContent = '⚡ 連鎖放電中';
+        setTimeout(() => {
+          document.getElementById('badge-state').textContent = state.enableTracking ? '共振追隨中' : '自律呼吸中';
+        }, 1100);
+      }
+
+      window.addEventListener('click', (e) => {
+        if (e.target.closest('.hud-layer') || e.target.closest('#top-bar') || e.target.closest('.drawer')) return;
+        triggerChainDischarge(radiationOrb.position);
+      });
+
+      // ============================================================
+      // 9. M5 WEBCAM MOTION SENSING (Optional, Graceful Fallback)
+      // ============================================================
+      const btnInputMode = document.getElementById('btn-input-mode');
+      const txtInput = document.getElementById('txt-input');
+      const camPreviewWrap = document.getElementById('cam-preview-wrap');
+      const camVideo = document.getElementById('cam-video');
+      const motionCanvas = document.getElementById('motion-canvas');
+      const motionCtx = motionCanvas.getContext('2d', { willReadFrequently: true });
+      const camMotionVal = document.getElementById('cam-motion-val');
+      const camToast = document.getElementById('cam-toast');
+
+      let camStream = null;
+      let prevFrame = null;
+      let lastMotionShock = 0;
+      let toastTimer = null;
+
+      function showToast(msg) {
+        camToast.textContent = msg;
+        camToast.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => camToast.classList.remove('show'), 2800);
+      }
+
+      function stopCameraMode() {
+        if (camStream) {
+          camStream.getTracks().forEach(t => t.stop());
+          camStream = null;
+        }
+        prevFrame = null;
+        state.inputMode = 'mouse';
+        camPreviewWrap.classList.remove('visible');
+        btnInputMode.classList.remove('active');
+        txtInput.textContent = '互動：滑鼠';
+      }
+
+      btnInputMode.addEventListener('click', async () => {
+        if (state.inputMode === 'camera') {
+          stopCameraMode();
+          showToast('已切回滑鼠／觸控電磁探針');
+          return;
+        }
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showToast('目前瀏覽器不支援鏡頭感測，維持滑鼠互動模式');
+          return;
+        }
+        try {
+          camStream = await navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 240, facingMode: 'user' }, audio: false });
+          camVideo.srcObject = camStream;
+          await camVideo.play();
+          state.inputMode = 'camera';
+          prevFrame = null;
+          camPreviewWrap.classList.add('visible');
+          btnInputMode.classList.add('active');
+          txtInput.textContent = '互動：鏡頭感測';
+          showToast('鏡頭動態感測已啟動：左右揮手牽引菌落，大幅揮動觸發放電');
+        } catch (err) {
+          stopCameraMode();
+          showToast('未取得鏡頭權限，維持滑鼠／觸控互動模式');
+        }
+      });
+
+      function sampleCameraMotion(nowSec) {
+        if (state.inputMode !== 'camera' || camVideo.readyState < 2) return;
+        const w = motionCanvas.width;
+        const h = motionCanvas.height;
+        motionCtx.drawImage(camVideo, 0, 0, w, h);
+        const frame = motionCtx.getImageData(0, 0, w, h).data;
+        if (!prevFrame) {
+          prevFrame = new Uint8ClampedArray(frame);
+          return;
+        }
+        let sumX = 0, sumY = 0, count = 0;
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const i = (y * w + x) * 4;
+            const diff = Math.abs(frame[i] - prevFrame[i]) + Math.abs(frame[i + 1] - prevFrame[i + 1]) + Math.abs(frame[i + 2] - prevFrame[i + 2]);
+            if (diff > 65) {
+              sumX += (w - 1 - x); // mirror horizontally
+              sumY += y;
+              count++;
+            }
+          }
+        }
+        prevFrame.set(frame);
+        const pct = Math.min(100, Math.round((count / (w * h)) * 320));
+        camMotionVal.textContent = `${pct}%`;
+
+        if (count > 24) {
+          const nx = (sumX / count) / w;
+          const ny = (sumY / count) / h;
+          targetRadiationPos.set((nx - 0.5) * 9.0, 1.3 + (1 - ny) * 1.4, (ny - 0.5) * 6.5);
+          pointerNormX = nx;
+          pointerNormY = ny;
+          if (pct > 62 && nowSec - lastMotionShock > 1.8) {
+            lastMotionShock = nowSec;
+            triggerChainDischarge(targetRadiationPos);
+          }
+        }
+      }
+
+      // ============================================================
+      // 10. UI BINDINGS (Drawers, Controls, Cameras, Hotkeys)
+      // ============================================================
+      const controlsDrawer = document.getElementById('controls-drawer');
+      const guideDrawer = document.getElementById('guide-drawer');
+      const btnControls = document.getElementById('btn-controls');
+      const btnGuide = document.getElementById('btn-guide');
+      const btnOrbit = document.getElementById('btn-orbit');
+      const btnFullscreen = document.getElementById('btn-fullscreen');
+
+      btnControls.addEventListener('click', () => {
+        const open = controlsDrawer.classList.toggle('collapsed');
+        btnControls.classList.toggle('active', !open);
+      });
+      btnGuide.addEventListener('click', () => {
+        const open = guideDrawer.classList.toggle('collapsed');
+        btnGuide.classList.toggle('active', !open);
+      });
+      document.getElementById('btn-close-guide').addEventListener('click', () => {
+        guideDrawer.classList.add('collapsed');
+        btnGuide.classList.remove('active');
+      });
+
+      btnOrbit.addEventListener('click', () => {
+        state.autoOrbit = !state.autoOrbit;
+        controls.autoRotate = state.autoOrbit;
+        btnOrbit.classList.toggle('active', state.autoOrbit);
+      });
+
+      btnFullscreen.addEventListener('click', () => {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen().catch(() => {});
+        } else {
+          document.exitFullscreen().catch(() => {});
+        }
+      });
+
+      // Controls sliders
+      const bindSlider = (id, labelId, fmt, cb) => {
+        const el = document.getElementById(id);
+        const lb = document.getElementById(labelId);
+        el.addEventListener('input', () => {
+          const val = parseFloat(el.value);
+          lb.textContent = fmt(val);
+          cb(val);
+        });
+      };
+
+      bindSlider('sl-sens', 'v-sens', v => `${v.toFixed(1)}x`, v => state.sensitivity = v);
+      bindSlider('sl-sync', 'v-sync', v => `${Math.round(v)}%`, v => state.syncStrength = v);
+      bindSlider('sl-env', 'v-env', v => `${Math.round(v)}%`, v => {
+        state.envGlow = v / 100;
+        domeMat.uniforms.glowStrength.value = state.envGlow;
+      });
+      bindSlider('sl-progress', 'v-progress', v => `${Math.round(v)}%`, v => {
+        state.progress = v;
+        updateStageUI(v);
+      });
+      bindSlider('sl-speed', 'v-speed', v => `${v.toFixed(1)}x`, v => state.speed = v);
+      bindSlider('sl-flaring', 'v-flaring', v => v.toFixed(2), v => state.flaring = v);
+      bindSlider('sl-wave', 'v-wave', v => v.toFixed(2), v => state.waviness = v);
+      bindSlider('sl-curve', 'v-curve', v => v.toFixed(2), v => state.curvature = v);
+
+      const btnTracking = document.getElementById('btn-tracking');
+      btnTracking.addEventListener('click', () => {
+        state.enableTracking = !state.enableTracking;
+        btnTracking.classList.toggle('active', state.enableTracking);
+        btnTracking.textContent = state.enableTracking ? '趨電追隨: 開' : '趨電追隨: 關';
+        document.getElementById('badge-state').textContent = state.enableTracking ? '共振追隨中' : '自律呼吸中';
+      });
+      document.getElementById('btn-discharge').addEventListener('click', () => triggerChainDischarge(radiationOrb.position));
+
+      const btnPlay = document.getElementById('btn-play');
+      btnPlay.addEventListener('click', () => {
+        state.isPlaying = !state.isPlaying;
+        btnPlay.classList.toggle('active', state.isPlaying);
+        btnPlay.textContent = state.isPlaying ? '暫停縮時' : '播放縮時';
+      });
+
+      const btnLoop = document.getElementById('btn-loop');
+      btnLoop.addEventListener('click', () => {
+        state.isLooping = !state.isLooping;
+        btnLoop.classList.toggle('active', state.isLooping);
+        btnLoop.textContent = state.isLooping ? '生滅迴圈: 開' : '生滅迴圈: 關';
+      });
+
+      document.getElementById('btn-reset').addEventListener('click', () => {
+        state.progress = 5;
+        document.getElementById('sl-progress').value = 5;
+        document.getElementById('v-progress').textContent = '5%';
+        updateStageUI(5);
+      });
+
+      function updateStageUI(p) {
+        const badge = document.getElementById('badge-stage');
+        const nodes = document.querySelectorAll('.timeline-node');
+        nodes.forEach(n => n.classList.remove('active'));
+        if (p < 20) { badge.textContent = '① 原基卵蕾期'; nodes[0].classList.add('active'); }
+        else if (p < 48) { badge.textContent = '② 菌柄拔高期'; nodes[1].classList.add('active'); }
+        else if (p < 72) { badge.textContent = '③ 菌膜破裂期'; nodes[2].classList.add('active'); }
+        else if (p < 90) { badge.textContent = '④ 開傘噴孢期'; nodes[3].classList.add('active'); }
+        else { badge.textContent = '⑤ 孢子狂湧期'; nodes[4].classList.add('active'); }
+      }
+
+      document.querySelectorAll('.timeline-node').forEach(node => {
+        node.addEventListener('click', () => {
+          state.progress = parseFloat(node.dataset.target);
+          document.getElementById('sl-progress').value = state.progress;
+          document.getElementById('v-progress').textContent = `${Math.round(state.progress)}%`;
+          updateStageUI(state.progress);
+        });
+      });
+
+      // Species presets
+      document.querySelectorAll('[data-preset]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const key = btn.dataset.preset;
+          activePreset = SPECIES_PRESETS[key];
+          document.querySelectorAll('[data-preset]').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          mushrooms.forEach(m => m.applyPreset(activePreset));
+          sporeMat.color.setHex(activePreset.sporeColor);
+          clusterGlowLight.color.setHex(activePreset.lightColor);
+          rimLight.color.setHex(activePreset.lightColor);
+          habitatRingMat.emissive.setHex(activePreset.lightColor);
+          radiationOrb.material.color.setHex(activePreset.lightColor);
+          radiationOrb.children[0].color.setHex(activePreset.lightColor);
+          neuralBridges.forEach(b => {
+            b.mat.emissive.setHex(activePreset.lightColor);
+            b.packetMat.color.setHex(activePreset.arcColor);
+          });
+          arcObjects.forEach(a => a.mat.color.setHex(activePreset.arcColor));
+        });
+      });
+
+      // Camera Presets
+      const CAM_PRESETS = {
+        wide:    [new THREE.Vector3(0, 4.9, 11.4),   new THREE.Vector3(0, 1.45, 0)],
+        hero:    [new THREE.Vector3(0.4, 3.0, 5.4),  new THREE.Vector3(0, 1.35, 0)],
+        gills:   [new THREE.Vector3(0.2, 0.85, 2.1), new THREE.Vector3(0, 1.75, 0)],
+        cap:     [new THREE.Vector3(0.2, 5.6, 2.2),  new THREE.Vector3(0, 1.8, 0)],
+        network: [new THREE.Vector3(3.4, 2.6, 4.8),  new THREE.Vector3(0, 0.35, 0)]
+      };
+      let camTween = null;
+      function animateCamera(targetPos, targetLook) {
+        const sp = camera.position.clone();
+        const st = controls.target.clone();
+        let a = 0;
+        if (camTween) clearInterval(camTween);
+        camTween = setInterval(() => {
+          a += 0.045;
+          if (a >= 1) { a = 1; clearInterval(camTween); camTween = null; }
+          const e = 0.5 - 0.5 * Math.cos(Math.PI * a);
+          camera.position.lerpVectors(sp, targetPos, e);
+          controls.target.lerpVectors(st, targetLook, e);
+        }, 16);
+      }
+      document.querySelectorAll('[data-cam]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('[data-cam]').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          const [p, t] = CAM_PRESETS[btn.dataset.cam];
+          animateCamera(p, t);
+        });
+      });
+
+      // Keyboard shortcuts
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space') {
+          e.preventDefault();
+          triggerChainDischarge(radiationOrb.position);
+        } else if (e.key === 'h' || e.key === 'H') {
+          document.body.classList.toggle('hud-hidden');
+        } else if (e.key === 'o' || e.key === 'O') {
+          btnOrbit.click();
+        } else if (e.key === 'f' || e.key === 'F') {
+          btnFullscreen.click();
+        }
+      });
+
+      // ============================================================
+      // 11. MAIN ANIMATION LOOP
+      // ============================================================
+      const clock = new THREE.Clock();
+      let growthDir = 1;
+      const telDist = document.getElementById('tel-dist');
+      const telAngle = document.getElementById('tel-angle');
+      const telUptake = document.getElementById('tel-uptake');
+      const telSpores = document.getElementById('tel-spores');
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const delta = Math.min(0.05, clock.getDelta());
+        const time = clock.getElapsedTime();
+
+        sampleCameraMotion(time);
+        radiationOrb.position.lerp(targetRadiationPos, 0.08);
+
+        if (state.burstDecay > 0) {
+          state.burstDecay = Math.max(0, state.burstDecay - delta * 1.9);
+        }
+
+        // Propagate wave across colony individuals
+        if (state.waveActive) {
+          const waveAge = time - state.waveStartTime;
+          const waveRadius = waveAge * 4.8;
+          mushrooms.forEach(m => {
+            const d = Math.hypot(m.offsetX - state.waveOriginPos.x, m.offsetZ - state.waveOriginPos.z);
+            if (Math.abs(d - waveRadius) < 0.85) {
+              m.localBurst = Math.max(m.localBurst, 1.0 - waveAge * 0.45);
+            }
+          });
+          if (waveAge > 2.1) state.waveActive = false;
+        }
+
+        // 1. Growth timeline
+        if (state.isPlaying) {
+          state.progress += delta * 5.2 * state.speed * growthDir;
+          if (state.progress >= 100) {
+            if (state.isLooping) { state.progress = 100; growthDir = -1; }
+            else { state.progress = 0; }
+          } else if (state.progress <= 12 && state.isLooping) {
+            state.progress = 12; growthDir = 1;
+          }
+          document.getElementById('sl-progress').value = state.progress;
+          document.getElementById('v-progress').textContent = `${Math.round(state.progress)}%`;
+          updateStageUI(state.progress);
+        }
+
+        const normGrowth = state.progress / 100;
+
+        // 2. Collective resonance (average near-field attraction)
+        let avgAttr = 0;
+        mushrooms.forEach(m => { avgAttr += Math.min(1, m.targetAttraction); });
+        const colonyResonance = avgAttr / mushrooms.length;
+
+        // 3. Update all 7 symbiotic mushrooms
+        mushrooms.forEach(m => {
+          m.update(normGrowth, state, time, delta, radiationOrb.position, colonyResonance);
+        });
+
+        // 4. Neural bridges & traveling memory packets
+        const syncMult = state.syncStrength / 100;
+        neuralBridges.forEach(b => {
+          const pBoost = (mushrooms[b.aIdx].localBurst + mushrooms[b.bIdx].localBurst) * 0.5;
+          const speedBoost = 1 + colonyResonance * 1.6 + pBoost * 2.2;
+          b.phase = (b.phase + delta * b.speed * speedBoost * b.dir + 1) % 1;
+          const pt = b.curve.getPointAt(b.phase);
+          b.packetMesh.position.copy(pt);
+          const s = 0.85 + colonyResonance * 0.45 + pBoost * 0.9;
+          b.packetMesh.scale.setScalar(s);
+          b.mat.emissiveIntensity = (0.55 + 0.55 * syncMult + pBoost * 2.6 + colonyResonance * 0.8) * state.envGlow;
+        });
+
+        // 5. Chain lightning arcs
+        arcObjects.forEach(arc => {
+          if (arc.life > 0) {
+            arc.life = Math.max(0, arc.life - delta * 1.85);
+            arc.mat.opacity = Math.min(1, arc.life * 1.35);
+            if (Math.random() < 0.65) updateArcGeometry(arc, 0.24 * arc.life + 0.05);
+          } else {
+            arc.mat.opacity = 0;
+          }
+        });
+
+        // 6. Mycelium living hard drive pulses
+        const dynPulse = state.pulseSpeed * (1.0 + colonyResonance * 1.6);
+        myceliumLines.forEach(item => {
+          const pulse = 0.5 + 0.5 * Math.sin(time * dynPulse * 2.0 + item.offset);
+          const pktPhase = (time * (4.6 + colonyResonance * 3.8) * state.vortexSpeed + item.distRatio * 14.0) % 6.28;
+          const pkt = Math.pow(Math.max(0, Math.sin(pktPhase)), 16.0);
+          item.mat.emissiveIntensity = (item.baseEmissive * (0.35 + 0.85 * pulse) + pkt * 3.4 + state.burstDecay * 2.2) * state.envGlow;
+          item.mat.emissive.setHex((pkt > 0.35 || state.burstDecay > 0.28) ? activePreset.arcColor : activePreset.stipeEmissive);
+        });
+
+        // 7. Habitat resonance (ring, sky, monoliths, vines)
+        habitatRingMat.emissiveIntensity = (0.52 + colonyResonance * 0.75 + state.burstDecay * 1.5) * state.envGlow;
+        clusterGlowLight.intensity = (2.2 + colonyResonance * 1.8 + state.burstDecay * 3.8) * state.envGlow;
+        domeMat.uniforms.time.value = time;
+        domeMat.uniforms.energyBoost.value = colonyResonance * 0.5 + state.burstDecay;
+        monolithMats.forEach((m, i) => {
+          m.emissiveIntensity = (0.28 + 0.16 * Math.sin(time * 1.4 + i) + state.burstDecay * 1.0) * state.envGlow;
+        });
+        treeVinesList.forEach(item => {
+          const vPulse = 0.5 + 0.5 * Math.sin(time * dynPulse * 1.2 + item.phase);
+          item.mat.emissiveIntensity = (item.baseIntensity * (0.55 + 0.85 * vPulse) + state.burstDecay * 0.9) * state.envGlow;
+        });
+
+        // 8. Spores across colony
+        const sArr = sporeGeo.attributes.position.array;
+        const activeCount = normGrowth > 0.35 ? Math.min(MAX_SPORES, state.sporeCount) : 0;
+        for (let i = 0; i < MAX_SPORES; i++) {
+          if (i < activeCount) {
+            sporeLifetimes[i] += delta * 14 * state.vortexSpeed;
+            if (sporeLifetimes[i] > sporeMaxLives[i] || sArr[i * 3 + 1] > 6.8) {
+              sporeLifetimes[i] = 0;
+              const host = mushrooms[i % mushrooms.length];
+              const ang = Math.random() * Math.PI * 2;
+              const rr = (0.1 + Math.random() * 0.82) * host.lastCapRadius;
+              sArr[i * 3] = host.worldCapPos.x + Math.cos(ang) * rr;
+              sArr[i * 3 + 1] = Math.max(0.35, host.worldCapPos.y - 0.18);
+              sArr[i * 3 + 2] = host.worldCapPos.z + Math.sin(ang) * rr;
+              sporeVelocities[i].set(
+                (Math.random() - 0.5) * 0.012,
+                0.008 + Math.random() * 0.017 * state.vortexSpeed,
+                (Math.random() - 0.5) * 0.012
+              );
+            } else {
+              const y = sArr[i * 3 + 1];
+              const vAng = time * 0.72 * state.vortexSpeed + y * 1.35;
+              sArr[i * 3] += sporeVelocities[i].x + Math.cos(vAng) * 0.004 * state.vortexSpeed;
+              sArr[i * 3 + 1] += sporeVelocities[i].y;
+              sArr[i * 3 + 2] += sporeVelocities[i].z + Math.sin(vAng) * 0.004 * state.vortexSpeed;
+            }
+          } else {
+            sArr[i * 3 + 1] = -12;
+          }
+        }
+        sporeGeo.attributes.position.needsUpdate = true;
+
+        // 9. Audio real-time modulation
+        if (state.audioActive && audioCtx && audioCtx.state === 'running') {
+          const now = audioCtx.currentTime;
+          const bp = 0.5 + 0.5 * Math.sin(time * dynPulse * 2.0);
+          const baseF = 52 + normGrowth * 18 + colonyResonance * 18;
+          droneOsc.frequency.setTargetAtTime(baseF, now, 0.08);
+          droneHarmOsc.frequency.setTargetAtTime(baseF * 2, now, 0.08);
+          emCarrierOsc.frequency.setTargetAtTime(320 + pointerNormX * 420 + colonyResonance * 240 + state.burstDecay * 260, now, 0.05);
+          emModOsc.frequency.setTargetAtTime(10 + dynPulse * 7 + (1 - pointerNormY) * 14, now, 0.06);
+          emFilter.frequency.setTargetAtTime(480 + pointerNormX * 850 + bp * 320 + colonyResonance * 460 + state.burstDecay * 1050, now, 0.05);
+          emSignalGain.gain.setTargetAtTime(0.05 + bp * 0.05 + colonyResonance * 0.045, now, 0.06);
+          coronaFilter.frequency.setTargetAtTime(1800 + bp * 1300 + colonyResonance * 850, now, 0.08);
+          coronaGain.gain.setTargetAtTime(0.024 + bp * 0.026 + colonyResonance * 0.024, now, 0.08);
+
+          const gap = Math.max(0.45, 1.5 - dynPulse * 0.2);
+          if (time - lastSignalBurstTime > gap) {
+            lastSignalBurstTime = time;
+            playEmSignalPulse(0.6 + colonyResonance * 0.5);
+          }
+          if (time - lastAutoDischargeTime > nextAutoDischargeGap) {
+            lastAutoDischargeTime = time;
+            nextAutoDischargeGap = 2.4 + Math.random() * 2.8;
+            playElectricShock(0.4 + colonyResonance * 0.3);
+            arcObjects[Math.floor(Math.random() * arcObjects.length)].life = 0.48;
+          }
+        }
+
+        // 10. Telemetry updates
+        const curDist = mushrooms[0].group.position.distanceTo(radiationOrb.position);
+        telDist.textContent = `${curDist.toFixed(1)} m`;
+        telAngle.textContent = `${(mushrooms[0].currentCurvature * 28.5).toFixed(1)}°`;
+        telUptake.textContent = `${(colonyResonance * 16.4).toFixed(1)} mJ/s`;
+        telSpores.textContent = `${activeCount > 0 ? Math.round(normGrowth * activeCount * 0.85) : 0} /s`;
+
+        controls.update();
+        renderer.render(scene, camera);
+      }
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // Optional URL query params for direct exhibition views (?cam=hero&hud=0&panel=1)
+      const qs = new URLSearchParams(window.location.search);
+      if (qs.get('hud') === '0') document.body.classList.add('hud-hidden');
+      if (qs.get('panel') === '1') {
+        controlsDrawer.classList.remove('collapsed');
+        btnControls.classList.add('active');
+      }
+      const qCam = qs.get('cam');
+      if (qCam && CAM_PRESETS[qCam]) {
+        const [p, t] = CAM_PRESETS[qCam];
+        camera.position.copy(p);
+        controls.target.copy(t);
+        controls.update();
+      }
+      if (qs.get('orbit') === '0') {
+        state.autoOrbit = false;
+        controls.autoRotate = false;
+        btnOrbit.classList.remove('active');
+      }
+      if (qs.get('discharge') === '1') {
+        setTimeout(() => triggerChainDischarge(radiationOrb.position), 250);
+      }
+
+      updateStageUI(state.progress);
+      animate();
+    })();
+  </script>
+</body>
+</html>
